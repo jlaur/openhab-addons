@@ -16,6 +16,7 @@ import static org.junit.jupiter.api.Assertions.*;
 
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,7 @@ class CloudClientModeTest {
                 {"type":"Vacation","state":"Active","startTime":"2026-12-24T08:24:53","endTime":"2026-12-24T16:24:53"}
                 """);
         assertEquals(json, CloudClient.modeContent(request));
-        var readback = org.openhab.binding.danfosslink.internal.ProtocolJson.GSON.fromJson(json, ModeRequestDTO.class);
+        var readback = Objects.requireNonNull(ProtocolJson.GSON.fromJson(json, ModeRequestDTO.class));
         assertEquals(start, readback.startTime);
         assertEquals(end, readback.endTime);
         assertEquals(start, request.startTime);
@@ -74,7 +75,7 @@ class CloudClientModeTest {
             json.addProperty("type", typeValue);
             json.addProperty("state", stateValue);
             assertEquals(json, CloudClient.modeContent(new ModeRequestDTO(type, state)));
-            var parsed = gson.fromJson(json, ModeRequestDTO.class);
+            var parsed = Objects.requireNonNull(gson.fromJson(json, ModeRequestDTO.class));
             assertEquals(type, parsed.type);
             assertEquals(state, parsed.state);
             assertEquals(stateValue, state.toString());

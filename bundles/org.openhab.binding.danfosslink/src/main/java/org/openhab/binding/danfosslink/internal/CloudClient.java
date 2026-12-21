@@ -248,10 +248,10 @@ public final class CloudClient implements AutoCloseable {
                 throw new IOException("Missing or unexpected controller response type");
             }
             var response = message.data;
-            if (response == null || response.status == null) {
+            Integer status = response == null ? null : response.status;
+            if (response == null || status == null) {
                 throw new IOException("Missing controller response status");
             }
-            int status = response.status;
             logger.trace("Controller response {}: HTTP {}", id, status);
             if (status < 200 || status >= 300) {
                 logger.debug("Controller rejected request {} with HTTP {}", id, status);

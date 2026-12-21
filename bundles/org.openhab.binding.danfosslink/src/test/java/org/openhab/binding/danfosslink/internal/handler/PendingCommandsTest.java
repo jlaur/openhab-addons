@@ -62,7 +62,7 @@ class PendingCommandsTest {
         var zone = (PendingCommand.Schedule) batch.getFirst();
         assertNull(zone.roomId());
         assertEquals(Set.of(2, 3), zone.memberOrigins());
-        var parsed = ProtocolJson.GSON.fromJson(zone.json(), WeeklyScheduleDTO.class);
+        var parsed = Objects.requireNonNull(ProtocolJson.GSON.fromJson(zone.json(), WeeklyScheduleDTO.class));
         assertEquals(3, Objects.requireNonNull(parsed.monday).size());
         assertNotNull(parsed.tuesday);
         assertNull(parsed.sunday);

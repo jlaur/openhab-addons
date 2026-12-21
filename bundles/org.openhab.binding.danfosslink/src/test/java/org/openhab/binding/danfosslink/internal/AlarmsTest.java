@@ -64,7 +64,8 @@ class AlarmsTest {
                     "{\"allRooms\":[{\"id\":2,\"ambientTemperature\":21}],\"allUnresolvedAlarms\":" + value + "}")
                     .getAsJsonObject());
             assertNull(world.alarms(), value);
-            assertEquals(21, Objects.requireNonNull(world.rooms().get(2).temperature()).intValue());
+            var room = Objects.requireNonNull(world.rooms().get(2));
+            assertEquals(21, Objects.requireNonNull(room.temperature()).intValue());
         }
         assertNull(WorldState.parse(JsonParser.parseString("{\"allRooms\":[]}").getAsJsonObject()).alarms());
     }

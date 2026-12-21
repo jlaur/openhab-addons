@@ -49,7 +49,7 @@ public class LivingZoneHandler extends BaseThingHandler {
     public void initialize() {
         Bridge bridge = getBridge();
         if (bridge == null) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR, "Controller Bridge is required");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Controller Bridge is required");
             return;
         }
         synchronized (lifecycle) {
@@ -135,7 +135,7 @@ public class LivingZoneHandler extends BaseThingHandler {
             }
             if (status.getStatus() != ThingStatus.ONLINE) {
                 schedule.invalidate();
-                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
+                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
             } else if (getThing().getStatus() != ThingStatus.ONLINE) {
                 updateStatus(ThingStatus.UNKNOWN);
             }

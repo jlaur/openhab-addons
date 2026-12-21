@@ -71,11 +71,11 @@ public class RoomHandler extends BaseThingHandler {
     public void initialize() {
         Integer id = getConfigAs(RoomConfiguration.class).roomId;
         if (id == null) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR, "Missing room ID");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Missing room ID");
             return;
         }
         if (id < 0) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR, "Negative room ID");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Negative room ID");
             return;
         }
 
@@ -87,7 +87,7 @@ public class RoomHandler extends BaseThingHandler {
 
         Bridge bridge = getBridge();
         if (bridge == null) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR, "Controller Bridge is required");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Controller Bridge is required");
             return;
         }
         bridgeStatusChanged(bridge.getStatusInfo());
@@ -194,7 +194,7 @@ public class RoomHandler extends BaseThingHandler {
                 return;
             }
             if (status.getStatus() != ThingStatus.ONLINE) {
-                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.BRIDGE_OFFLINE);
+                updateStatus(ThingStatusDetail.BRIDGE_OFFLINE);
                 schedule.invalidate();
             } else if (getThing().getStatus() != ThingStatus.ONLINE) {
                 updateStatus(ThingStatus.UNKNOWN);
@@ -217,8 +217,7 @@ public class RoomHandler extends BaseThingHandler {
             }
             WorldState.Room room = snapshot.rooms().get(roomId);
             if (room == null) {
-                updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR,
-                        "Room missing from controller response");
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Room missing from controller response");
                 updateState(CHANNEL_TEMPERATURE, UnDefType.UNDEF);
                 updateState(CHANNEL_SETPOINT, UnDefType.UNDEF);
                 updateState(CHANNEL_REGULATION_STATE, UnDefType.UNDEF);

@@ -430,6 +430,43 @@ class ControllerHandlerTest {
     }
 
     @Test
+    void unpairedControllerRemainsOfflineWhileAwaitingAuthorization() throws Exception {
+        var bridge = BridgeBuilder.create(THING_TYPE_CONTROLLER, "unpaired").build();
+        var store = mock(PairingStore.class);
+        when(store.load(anyString())).thenReturn(new PairingStore.Credentials(mock(Identity.class), null));
+        var client = mock(CloudClient.class);
+        var handler = new ControllerHandler(bridge, store, mock(DanfossLinkStateDescriptionProvider.class)) {
+            @Override
+            CloudClient connect(Identity credentials, Operation operation) {
+                return client;
+            }
+        };
+        var callback = mock(ThingHandlerCallback.class);
+        var pending = new CountDownLatch(1);
+        var reported = new AtomicReference<ThingStatusInfo>();
+        doAnswer(call -> {
+            ThingStatusInfo status = call.getArgument(1);
+            if (status.getStatusDetail() == ThingStatusDetail.AUTHORIZATION_PENDING) {
+                reported.set(status);
+                pending.countDown();
+            }
+            return null;
+        }).when(callback).statusUpdated(eq(bridge), any());
+        handler.setCallback(callback);
+        try {
+            handler.initialize();
+            assertTrue(pending.await(10, TimeUnit.SECONDS));
+            var status = Objects.requireNonNull(reported.get());
+            assertEquals(ThingStatus.OFFLINE, status.getStatus());
+            assertEquals("Use the pair action with the nine-digit code shown on the controller",
+                    status.getDescription());
+            verifyNoInteractions(client);
+        } finally {
+            handler.dispose();
+        }
+    }
+
+    @Test
     void pairingRejectsMalformedCodeBeforeConnecting() {
         var bridge = BridgeBuilder.create(THING_TYPE_CONTROLLER, "test").build();
         var handler = new ControllerHandler(bridge, mock(PairingStore.class),

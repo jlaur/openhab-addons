@@ -135,9 +135,8 @@ public class ControllerHandler extends BaseBridgeHandler {
         var config = getConfigAs(ControllerConfiguration.class);
         int interval = config.refreshInterval;
         if (interval < ControllerConfiguration.MINIMUM_REFRESH_INTERVAL) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR,
-                    "Refresh interval must be at least " + ControllerConfiguration.MINIMUM_REFRESH_INTERVAL
-                            + " seconds");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Refresh interval must be at least "
+                    + ControllerConfiguration.MINIMUM_REFRESH_INTERVAL + " seconds");
             return;
         }
         TimeZoneProvider selectedTimeZoneProvider = timeZoneProvider;
@@ -147,7 +146,7 @@ public class ControllerHandler extends BaseBridgeHandler {
                 selectedTimeZoneProvider = () -> zone;
             }
         } catch (DateTimeException e) {
-            updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
             return;
         }
         synchronized (lifecycle) {
@@ -351,7 +350,7 @@ public class ControllerHandler extends BaseBridgeHandler {
             }
             Operation operation = new Operation();
             active = operation;
-            updateStatus(ThingStatus.UNKNOWN, ThingStatusDetail.NONE, "Pairing in progress");
+            updateStatus(ThingStatus.UNKNOWN, "Pairing in progress");
             worker.execute(() -> run(operation, pin, List.of()));
         }
         return "Pairing started. Check the controller Thing status for the result.";
@@ -456,7 +455,7 @@ public class ControllerHandler extends BaseBridgeHandler {
             if (pin == null && controller == null) {
                 synchronized (lifecycle) {
                     if (current(operation)) {
-                        updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.CONFIGURATION_PENDING,
+                        updateStatus(ThingStatusDetail.AUTHORIZATION_PENDING,
                                 "Use the pair action with the nine-digit code shown on the controller");
                     }
                 }
@@ -523,7 +522,7 @@ public class ControllerHandler extends BaseBridgeHandler {
             synchronized (lifecycle) {
                 if (current(operation)) {
                     logger.debug("Controller {} operation failed during {}", getThing().getUID(), stage, e);
-                    updateStatus(ThingStatus.OFFLINE, ThingStatusDetail.COMMUNICATION_ERROR, pin == null ? switch (e) {
+                    updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, pin == null ? switch (e) {
                         case ControllerUnavailableException unavailable -> unavailable.getMessage() + "; will retry";
                         case CloudServerException server -> server.getMessage() + "; will retry";
                         case ControllerConnectionTimeoutException timeout -> timeout.getMessage() + "; will retry";
