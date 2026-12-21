@@ -25,6 +25,7 @@ import org.openhab.binding.danfosslink.internal.CloudClient;
 import org.openhab.binding.danfosslink.internal.WorldState;
 import org.openhab.binding.danfosslink.internal.protocol.ControllerTime;
 import org.openhab.binding.danfosslink.internal.protocol.HeatingSchedule;
+import org.openhab.binding.danfosslink.internal.protocol.dto.Zone;
 import org.openhab.core.types.Command;
 
 /**
@@ -100,10 +101,10 @@ sealed interface PendingCommand {
             Set<Integer> members = Set.of();
             if (origin != null) {
                 var room = snapshot.rooms().get(origin);
-                if (room == null || (!"None".equals(room.zone()) && !"Living".equals(room.zone()))) {
+                if (room == null || room.zone() == null) {
                     throw new IllegalArgumentException("Room membership unavailable");
                 }
-                if ("Living".equals(room.zone())) {
+                if (room.zone() == Zone.LIVING) {
                     target = null;
                     members = Set.of(origin);
                 }
@@ -123,7 +124,7 @@ sealed interface PendingCommand {
             Integer id = roomId;
             if (id != null) {
                 var room = snapshot.rooms().get(id);
-                if (room == null || !"None".equals(room.zone())) {
+                if (room == null || room.zone() != Zone.NONE) {
                     throw new IllegalArgumentException(
                             "Independent room membership changed; submit the schedule again");
                 }
@@ -133,7 +134,7 @@ sealed interface PendingCommand {
                 }
                 for (int origin : memberOrigins) {
                     var room = snapshot.rooms().get(origin);
-                    if (room == null || !"Living".equals(room.zone())) {
+                    if (room == null || room.zone() != Zone.LIVING) {
                         throw new IllegalArgumentException("Living-zone membership changed; submit the schedule again");
                     }
                 }

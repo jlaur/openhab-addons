@@ -30,7 +30,7 @@ public class RoomDTO {
     public @Nullable BigDecimal minSetpoint;
     public @Nullable BigDecimal maxSetpoint;
     public @Nullable String regulationState;
-    public @Nullable String zone;
+    public @Nullable Zone zone;
     public @Nullable SetpointDTO setpoint;
     public @Nullable RegulationDTO regulation;
 
@@ -39,7 +39,7 @@ public class RoomDTO {
     }
 
     public static class RegulationDTO {
-        public @Nullable String type;
+        public @Nullable RegulationType type;
         public @Nullable BigDecimal atHomeSetpoint;
         public @Nullable BigDecimal awaySetpoint;
         public @Nullable BigDecimal manualSetpoint;

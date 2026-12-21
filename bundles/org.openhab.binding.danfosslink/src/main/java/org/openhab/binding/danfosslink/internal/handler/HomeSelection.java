@@ -23,6 +23,8 @@ import org.openhab.binding.danfosslink.internal.WorldState;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeRequestDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeState;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeType;
+import org.openhab.binding.danfosslink.internal.protocol.dto.RegulationType;
+import org.openhab.binding.danfosslink.internal.protocol.dto.Zone;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
@@ -51,7 +53,7 @@ final class HomeSelection {
                 Set<Integer> selected = new TreeSet<>();
                 for (int id : rooms) {
                     var room = snapshot.rooms().get(id);
-                    if (room == null || !"None".equals(room.zone())) {
+                    if (room == null || room.zone() != Zone.NONE) {
                         throw new IllegalArgumentException(
                                 "Selected room missing or zone membership changed; select rooms again");
                     }
@@ -59,7 +61,7 @@ final class HomeSelection {
                 }
                 if (livingZone) {
                     for (var room : snapshot.rooms().values()) {
-                        if ("Living".equals(room.zone())) {
+                        if (room.zone() == Zone.LIVING) {
                             selected.add(room.id());
                         }
                     }
@@ -73,7 +75,7 @@ final class HomeSelection {
                 }
                 for (int id : selected) {
                     var room = snapshot.rooms().get(id);
-                    if (room == null || !"Schedule".equals(room.regulationType())) {
+                    if (room == null || room.regulationType() != RegulationType.SCHEDULE) {
                         throw new IllegalArgumentException("Every selected room must use scheduled regulation");
                     }
                 }
@@ -96,9 +98,9 @@ final class HomeSelection {
             }
             throw new IllegalArgumentException("Room is unavailable");
         }
-        if ("Living".equals(room.zone())) {
+        if (room.zone() == Zone.LIVING) {
             selectZone(command, snapshot);
-        } else if ("None".equals(room.zone())) {
+        } else if (room.zone() == Zone.NONE) {
             if (command == OnOffType.ON) {
                 rooms.add(roomId);
             } else {
@@ -114,7 +116,7 @@ final class HomeSelection {
         // An explicit zone selection supersedes individual selections made before rooms joined the zone.
         rooms.removeIf(id -> {
             var room = snapshot.rooms().get(id);
-            return room != null && "Living".equals(room.zone());
+            return room != null && room.zone() == Zone.LIVING;
         });
     }
 
@@ -126,10 +128,10 @@ final class HomeSelection {
         if (room == null) {
             return UnDefType.UNDEF;
         }
-        if ("Living".equals(room.zone())) {
+        if (room.zone() == Zone.LIVING) {
             return livingZone ? OnOffType.ON : OnOffType.OFF;
         }
-        return "None".equals(room.zone()) ? rooms.contains(roomId) ? OnOffType.ON : OnOffType.OFF : UnDefType.UNDEF;
+        return room.zone() == Zone.NONE ? rooms.contains(roomId) ? OnOffType.ON : OnOffType.OFF : UnDefType.UNDEF;
     }
 
     Request request(OnOffType command) {

@@ -27,6 +27,7 @@ import org.openhab.binding.danfosslink.internal.protocol.dto.SchedulePeriodDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ScheduleRequestDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ScheduleState;
 import org.openhab.binding.danfosslink.internal.protocol.dto.WeeklyScheduleDTO;
+import org.openhab.binding.danfosslink.internal.protocol.dto.Zone;
 
 import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
@@ -95,7 +96,7 @@ public final class HeatingSchedule {
 
     public static ScheduleRequestDTO livingZone(WeeklyScheduleDTO schedule) {
         var request = new ScheduleRequestDTO();
-        request.name = "Living";
+        request.name = Zone.LIVING;
         request.schedule = normalize(schedule);
         return request;
     }

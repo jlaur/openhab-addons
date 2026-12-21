@@ -26,6 +26,8 @@ import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.danfosslink.internal.DanfossLinkStateDescriptionProvider;
 import org.openhab.binding.danfosslink.internal.WorldState;
 import org.openhab.binding.danfosslink.internal.config.RoomConfiguration;
+import org.openhab.binding.danfosslink.internal.protocol.dto.RegulationType;
+import org.openhab.binding.danfosslink.internal.protocol.dto.Zone;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
@@ -149,7 +151,7 @@ public class RoomHandler extends BaseThingHandler {
         synchronized (lifecycle) {
             var room = snapshot.rooms().get(roomId);
             if ((target != null && target == roomId)
-                    || (target == null && room != null && "Living".equals(room.zone()))) {
+                    || (target == null && room != null && room.zone() == Zone.LIVING)) {
                 schedule.invalidate();
             }
         }
@@ -228,8 +230,8 @@ public class RoomHandler extends BaseThingHandler {
                 updateState(CHANNEL_SCHEDULE, UnDefType.UNDEF);
                 return;
             }
-            String zone = room.zone();
-            String livingZone = "Living".equals(zone) ? "true" : "None".equals(zone) ? "false" : null;
+            Zone zone = room.zone();
+            String livingZone = zone == Zone.LIVING ? "true" : zone == Zone.NONE ? "false" : null;
             if (!Objects.equals(getThing().getProperties().get(PROPERTY_LIVING_ZONE), livingZone)) {
                 schedule.invalidate();
                 updateState(CHANNEL_SCHEDULE, UnDefType.UNDEF);
@@ -241,9 +243,9 @@ public class RoomHandler extends BaseThingHandler {
             updateState(CHANNEL_HOME_SETPOINT, temperature(room.homeSetpoint(), snapshot.unit()));
             updateState(CHANNEL_AWAY_SETPOINT, temperature(room.awaySetpoint(), snapshot.unit()));
             updateState(CHANNEL_MANUAL_SETPOINT, temperature(room.manualSetpoint(), snapshot.unit()));
-            String type = room.regulationType();
-            updateState(CHANNEL_MANUAL,
-                    "Manual".equals(type) ? OnOffType.ON : "Schedule".equals(type) ? OnOffType.OFF : UnDefType.UNDEF);
+            RegulationType type = room.regulationType();
+            updateState(CHANNEL_MANUAL, type == RegulationType.MANUAL ? OnOffType.ON
+                    : type == RegulationType.SCHEDULE ? OnOffType.OFF : UnDefType.UNDEF);
             String regulation = room.regulationState();
             updateState(CHANNEL_REGULATION_STATE, regulation == null ? UnDefType.UNDEF : new StringType(regulation));
             updateStatus(ThingStatus.ONLINE);

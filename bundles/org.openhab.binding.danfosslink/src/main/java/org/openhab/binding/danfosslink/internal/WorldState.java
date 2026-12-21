@@ -35,12 +35,14 @@ import org.openhab.binding.danfosslink.internal.protocol.Alarms;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeState;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeType;
+import org.openhab.binding.danfosslink.internal.protocol.dto.RegulationType;
 import org.openhab.binding.danfosslink.internal.protocol.dto.RoomDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.SystemInfoDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.SystemStatusDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.TemperatureSettingDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.TemperatureSettingsDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.WorldDTO;
+import org.openhab.binding.danfosslink.internal.protocol.dto.Zone;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
@@ -76,7 +78,7 @@ public record WorldState(Map<Integer, Room> rooms, @Nullable Unit<Temperature> u
     public record Room(int id, String name, @Nullable BigDecimal temperature, @Nullable BigDecimal setpoint,
             @Nullable BigDecimal minimum, @Nullable BigDecimal maximum, @Nullable String regulationState,
             @Nullable BigDecimal homeSetpoint, @Nullable BigDecimal awaySetpoint, @Nullable BigDecimal manualSetpoint,
-            @Nullable String regulationType, @Nullable String zone) {
+            @Nullable RegulationType regulationType, @Nullable Zone zone) {
     }
 
     public static WorldState parse(JsonObject world) throws IOException {
@@ -203,14 +205,14 @@ public record WorldState(Map<Integer, Room> rooms, @Nullable Unit<Temperature> u
             if (!(command instanceof OnOffType onOff)) {
                 throw new IllegalArgumentException("Manual mode requires ON or OFF");
             }
-            String type = onOff == OnOffType.ON ? "Manual" : "Schedule";
-            if ("Living".equals(room.zone())) {
+            RegulationType type = onOff == OnOffType.ON ? RegulationType.MANUAL : RegulationType.SCHEDULE;
+            if (room.zone() == Zone.LIVING) {
                 return livingZonePatch(channel, command);
             }
-            if (!"None".equals(room.zone())) {
+            if (room.zone() != Zone.NONE) {
                 throw new IllegalArgumentException("Room zone unavailable or unknown");
             }
-            values.addProperty("type", type);
+            values.add("type", GSON.toJsonTree(type));
             body.add("regulation", values);
         } else {
             String field = switch (channel) {
@@ -227,18 +229,18 @@ public record WorldState(Map<Integer, Room> rooms, @Nullable Unit<Temperature> u
     }
 
     public State livingZoneManualState() {
-        String type = null;
+        RegulationType type = null;
         for (Room room : rooms.values()) {
-            if ("Living".equals(room.zone())) {
-                String memberType = room.regulationType();
-                if ((!"Manual".equals(memberType) && !"Schedule".equals(memberType))
-                        || (type != null && !type.equals(memberType))) {
+            if (room.zone() == Zone.LIVING) {
+                RegulationType memberType = room.regulationType();
+                if (memberType == null || (type != null && type != memberType)) {
                     return UnDefType.UNDEF;
                 }
                 type = memberType;
             }
         }
-        return "Manual".equals(type) ? OnOffType.ON : "Schedule".equals(type) ? OnOffType.OFF : UnDefType.UNDEF;
+        return type == RegulationType.MANUAL ? OnOffType.ON
+                : type == RegulationType.SCHEDULE ? OnOffType.OFF : UnDefType.UNDEF;
     }
 
     public static Patch livingZonePatch(String channel, Command command) {
@@ -246,8 +248,9 @@ public record WorldState(Map<Integer, Room> rooms, @Nullable Unit<Temperature> u
             throw new IllegalArgumentException("Living zone supports manual mode ON or OFF");
         }
         JsonObject body = new JsonObject();
-        body.addProperty("name", "Living");
-        body.addProperty("regulationType", onOff == OnOffType.ON ? "Manual" : "Schedule");
+        body.add("name", GSON.toJsonTree(Zone.LIVING));
+        body.add("regulationType",
+                GSON.toJsonTree(onOff == OnOffType.ON ? RegulationType.MANUAL : RegulationType.SCHEDULE));
         return new Patch("/api/zones/living", body);
     }
 

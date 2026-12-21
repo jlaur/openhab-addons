@@ -20,6 +20,7 @@ import java.util.function.Consumer;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.danfosslink.internal.WorldState;
+import org.openhab.binding.danfosslink.internal.protocol.dto.Zone;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
 
@@ -116,13 +117,13 @@ final class ScheduleDisplay {
         if (roomId != null && room == null) {
             return null;
         }
-        if (room != null && "None".equals(room.zone())) {
+        if (room != null && room.zone() == Zone.NONE) {
             return roomId;
         }
-        if (room != null && !"Living".equals(room.zone())) {
+        if (room != null && room.zone() != Zone.LIVING) {
             return null;
         }
-        return world.rooms().values().stream().filter(member -> "Living".equals(member.zone())).map(WorldState.Room::id)
+        return world.rooms().values().stream().filter(member -> member.zone() == Zone.LIVING).map(WorldState.Room::id)
                 .min(Integer::compareTo).orElse(null);
     }
 }

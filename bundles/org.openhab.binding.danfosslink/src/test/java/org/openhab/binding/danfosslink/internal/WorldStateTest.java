@@ -26,6 +26,8 @@ import org.junit.jupiter.api.Test;
 import org.openhab.binding.danfosslink.internal.protocol.Identity;
 import org.openhab.binding.danfosslink.internal.protocol.Operation;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeState;
+import org.openhab.binding.danfosslink.internal.protocol.dto.RegulationType;
+import org.openhab.binding.danfosslink.internal.protocol.dto.Zone;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.unit.SIUnits;
@@ -186,7 +188,8 @@ class WorldStateTest {
         assertEquals(new BigDecimal("22"), parsed.homeSetpoint());
         assertEquals(new BigDecimal("17"), parsed.awaySetpoint());
         assertEquals(new BigDecimal("20"), parsed.manualSetpoint());
-        assertEquals("Schedule", parsed.regulationType());
+        assertEquals(RegulationType.SCHEDULE, parsed.regulationType());
+        assertEquals(Zone.LIVING, parsed.zone());
         for (var entry : Map.of("home-setpoint", "atHomeSetpoint", "away-setpoint", "awaySetpoint", "manual-setpoint",
                 "manualSetpoint").entrySet()) {
             var patch = state.patch(0, entry.getKey(), new QuantityType<>("68 °F"));
@@ -224,6 +227,28 @@ class WorldStateTest {
         room.addProperty("zone", "Unexpected");
         assertThrows(IllegalArgumentException.class,
                 () -> WorldState.parse(json).patch(0, "manual", org.openhab.core.library.types.OnOffType.OFF));
+    }
+
+    @Test
+    void roomEnumsPreserveUnknownAndMissingValuesAsUnavailable() throws Exception {
+        var json = world();
+        var room = json.getAsJsonArray("allRooms").get(0).getAsJsonObject();
+        for (String value : new String[] { "\"Unexpected\"", "null" }) {
+            room.add("zone", JsonParser.parseString(value));
+            room.add("regulation", JsonParser.parseString("{\"type\":" + value + "}"));
+            var state = WorldState.parse(json);
+            var parsed = java.util.Objects.requireNonNull(state.rooms().get(0));
+            assertNull(parsed.zone());
+            assertNull(parsed.regulationType());
+            assertEquals(new BigDecimal("20.5"), parsed.temperature());
+            assertThrows(IllegalArgumentException.class,
+                    () -> state.patch(0, "manual", org.openhab.core.library.types.OnOffType.ON));
+        }
+        room.addProperty("zone", "None");
+        room.add("regulation", JsonParser.parseString("{\"type\":\"Manual\"}"));
+        var parsed = java.util.Objects.requireNonNull(WorldState.parse(json).rooms().get(0));
+        assertEquals(Zone.NONE, parsed.zone());
+        assertEquals(RegulationType.MANUAL, parsed.regulationType());
     }
 
     @Test

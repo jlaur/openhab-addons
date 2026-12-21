@@ -21,6 +21,6 @@ import org.eclipse.jdt.annotation.Nullable;
  */
 public class ScheduleRequestDTO {
     public @Nullable Integer id;
-    public @Nullable String name;
+    public @Nullable Zone name;
     public @Nullable WeeklyScheduleDTO schedule;
 }
