@@ -22,9 +22,11 @@ import java.util.Set;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.danfosslink.internal.CloudClient;
+import org.openhab.binding.danfosslink.internal.CommandMapper;
 import org.openhab.binding.danfosslink.internal.WorldState;
 import org.openhab.binding.danfosslink.internal.protocol.ControllerTime;
 import org.openhab.binding.danfosslink.internal.protocol.HeatingSchedule;
+import org.openhab.binding.danfosslink.internal.protocol.PatchRequest;
 import org.openhab.binding.danfosslink.internal.protocol.dto.Zone;
 import org.openhab.core.types.Command;
 
@@ -74,19 +76,20 @@ sealed interface PendingCommand {
             return new Key(Kind.PATCH, roomId, channel);
         }
 
-        WorldState.Patch patch(WorldState snapshot) {
+        PatchRequest patch(WorldState snapshot) {
             Integer id = roomId;
             if (id != null) {
-                return snapshot.patch(id, channel, command);
+                return CommandMapper.roomPatch(snapshot, id, channel, command);
             }
-            return CHANNEL_VACATION_TEMPERATURE.equals(channel) ? snapshot.vacationTemperaturePatch(command)
-                    : WorldState.livingZonePatch(channel, command);
+            return CHANNEL_VACATION_TEMPERATURE.equals(channel)
+                    ? CommandMapper.vacationTemperaturePatch(snapshot, command)
+                    : CommandMapper.livingZonePatch(channel, command);
         }
 
         @Override
         public Prepared prepare(WorldState snapshot, Instant now, ControllerTime time) {
-            var body = patch(snapshot);
-            return new Prepared(body.uri(), session -> session.apply(body));
+            var request = patch(snapshot);
+            return new Prepared(request.uri(), session -> session.apply(request));
         }
     }
 

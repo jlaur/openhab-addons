@@ -29,6 +29,7 @@ import org.openhab.binding.danfosslink.internal.protocol.Grid;
 import org.openhab.binding.danfosslink.internal.protocol.HeatingSchedule;
 import org.openhab.binding.danfosslink.internal.protocol.Identity;
 import org.openhab.binding.danfosslink.internal.protocol.Operation;
+import org.openhab.binding.danfosslink.internal.protocol.PatchRequest;
 import org.openhab.binding.danfosslink.internal.protocol.Transport;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ErrorResponseDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.JsonWebResponseDTO;
@@ -138,7 +139,7 @@ public final class CloudClient implements AutoCloseable {
             request("PATCH", "/api/zones/living", GSON.toJsonTree(body).getAsJsonObject());
         }
 
-        public void apply(WorldState.Patch patch) throws IOException {
+        public void apply(PatchRequest patch) throws IOException {
             request("PATCH", patch.uri(), patch.body());
         }
 

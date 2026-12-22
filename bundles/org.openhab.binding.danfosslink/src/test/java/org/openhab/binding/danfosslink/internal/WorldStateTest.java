@@ -28,7 +28,6 @@ import org.openhab.binding.danfosslink.internal.protocol.Operation;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeState;
 import org.openhab.binding.danfosslink.internal.protocol.dto.RegulationType;
 import org.openhab.binding.danfosslink.internal.protocol.dto.Zone;
-import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.storage.Storage;
@@ -54,6 +53,49 @@ class WorldStateTest {
                  "setpoint":{"temperature":21},"minSetpoint":6,"maxSetpoint":28,
                  "regulationState":"Heating"}]}
                 """).getAsJsonObject();
+    }
+
+    @Test
+    void roomTemperaturesAndSystemInformationAreParsed() throws Exception {
+        var state = WorldState.parse(world());
+        assertEquals(SIUnits.CELSIUS, state.unit());
+        assertEquals("123", state.serialNumber());
+        assertEquals("4.2", state.firmware());
+        assertEquals(new BigDecimal("20.5"), java.util.Objects.requireNonNull(state.rooms().get(0)).temperature());
+    }
+
+    @Test
+    void persistentSetpointsAreParsedIndependently() throws Exception {
+        var json = world();
+        var room = json.getAsJsonArray("allRooms").get(0).getAsJsonObject();
+        room.add("regulation", JsonParser.parseString("""
+                {"type":"Schedule","atHomeSetpoint":22,"awaySetpoint":17,"manualSetpoint":20}
+                """));
+        room.addProperty("zone", "Living");
+        var parsed = java.util.Objects.requireNonNull(WorldState.parse(json).rooms().get(0));
+        assertEquals(new BigDecimal("22"), parsed.homeSetpoint());
+        assertEquals(new BigDecimal("17"), parsed.awaySetpoint());
+        assertEquals(new BigDecimal("20"), parsed.manualSetpoint());
+        assertEquals(RegulationType.SCHEDULE, parsed.regulationType());
+        assertEquals(Zone.LIVING, parsed.zone());
+    }
+
+    @Test
+    void vacationTemperatureUsesReportedScaleAndPreservesMissingValues() throws Exception {
+        var json = world();
+        var settings = json.getAsJsonObject("temperatureSettings");
+        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).vacationTemperatureState());
+        settings.add("vacationTemperature", JsonParser.parseString("""
+                {"setpoint":15,"minSetpoint":5,"maxSetpoint":35}
+                """));
+        assertEquals(new QuantityType<>("15 °C"), WorldState.parse(json).vacationTemperatureState());
+        settings.addProperty("temperatureScale", "Fahrenheit");
+        settings.add("vacationTemperature", JsonParser.parseString("""
+                {"setpoint":59,"minSetpoint":41,"maxSetpoint":95}
+                """));
+        assertEquals(new QuantityType<>("59 °F"), WorldState.parse(json).vacationTemperatureState());
+        settings.addProperty("temperatureScale", "Unknown");
+        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).vacationTemperatureState());
     }
 
     @Test
@@ -105,29 +147,6 @@ class WorldStateTest {
     }
 
     @Test
-    void temperaturesAndCommandsRespectScaleAndLimits() throws Exception {
-        var state = WorldState.parse(world());
-        assertEquals(SIUnits.CELSIUS, state.unit());
-        assertEquals(0, state.command(0, new QuantityType<>("82.4 °F")).compareTo(new BigDecimal("28")));
-        assertEquals(0, state.command(0, new QuantityType<>("42.8 °F")).compareTo(new BigDecimal("6")));
-        assertEquals("123", state.serialNumber());
-        assertEquals("4.2", state.firmware());
-        assertEquals(new BigDecimal("20.5"), java.util.Objects.requireNonNull(state.rooms().get(0)).temperature());
-        assertEquals(0, state.command(0, new QuantityType<>("68 °F")).compareTo(new BigDecimal("20")));
-        assertEquals(0, state.command(0, new DecimalType(6)).compareTo(new BigDecimal("6")));
-        assertEquals(0, state.command(0, new DecimalType(28)).compareTo(new BigDecimal("28")));
-        assertThrows(IllegalArgumentException.class, () -> state.command(0, new DecimalType(29)));
-        assertThrows(IllegalArgumentException.class, () -> state.command(1, new DecimalType(20)));
-        assertThrows(IllegalArgumentException.class, () -> state.command(0, new QuantityType<>("20 W")));
-        var json = world();
-        json.getAsJsonObject("temperatureSettings").addProperty("temperatureScale", "Fahrenheit");
-        var room = json.getAsJsonArray("allRooms").get(0).getAsJsonObject();
-        room.addProperty("minSetpoint", 40);
-        room.addProperty("maxSetpoint", 85);
-        assertEquals(0, WorldState.parse(json).command(0, new QuantityType<>("20 °C")).compareTo(new BigDecimal("68")));
-    }
-
-    @Test
     void missingAndUnknownValuesAreNotInvented() throws Exception {
         var json = world();
         json.getAsJsonObject("temperatureSettings").addProperty("temperatureScale", "Unknown");
@@ -138,7 +157,6 @@ class WorldStateTest {
         assertNull(state.unit());
         assertNull(java.util.Objects.requireNonNull(state.rooms().get(0)).temperature());
         assertNull(java.util.Objects.requireNonNull(state.rooms().get(0)).setpoint());
-        assertThrows(IllegalArgumentException.class, () -> state.command(0, new DecimalType(20)));
         json.getAsJsonArray("allRooms").add(room.deepCopy());
         assertThrows(IOException.class, () -> WorldState.parse(json));
         assertThrows(IOException.class, () -> WorldState.parse(new JsonObject()));
@@ -176,60 +194,6 @@ class WorldStateTest {
     }
 
     @Test
-    void persistentSetpointsAreParsedAndPatchedIndependently() throws Exception {
-        var json = world();
-        var room = json.getAsJsonArray("allRooms").get(0).getAsJsonObject();
-        room.add("regulation", JsonParser.parseString("""
-                {"type":"Schedule","atHomeSetpoint":22,"awaySetpoint":17,"manualSetpoint":20}
-                """));
-        room.addProperty("zone", "Living");
-        var state = WorldState.parse(json);
-        var parsed = java.util.Objects.requireNonNull(state.rooms().get(0));
-        assertEquals(new BigDecimal("22"), parsed.homeSetpoint());
-        assertEquals(new BigDecimal("17"), parsed.awaySetpoint());
-        assertEquals(new BigDecimal("20"), parsed.manualSetpoint());
-        assertEquals(RegulationType.SCHEDULE, parsed.regulationType());
-        assertEquals(Zone.LIVING, parsed.zone());
-        for (var entry : Map.of("home-setpoint", "atHomeSetpoint", "away-setpoint", "awaySetpoint", "manual-setpoint",
-                "manualSetpoint").entrySet()) {
-            var patch = state.patch(0, entry.getKey(), new QuantityType<>("68 °F"));
-            assertEquals("/api/rooms/0", patch.uri());
-            assertEquals(JsonParser.parseString("{\"id\":0,\"regulation\":{\"" + entry.getValue() + "\":20}}"),
-                    patch.body());
-            assertThrows(IllegalArgumentException.class, () -> state.patch(0, entry.getKey(), new DecimalType(40)));
-        }
-        assertEquals(JsonParser.parseString("{\"id\":0,\"setpoint\":{\"temperature\":21}}"),
-                state.patch(0, "setpoint", new DecimalType(21)).body());
-    }
-
-    @Test
-    void manualModeUsesDifferentRoomAndZoneRequests() throws Exception {
-        var json = world();
-        var room = json.getAsJsonArray("allRooms").get(0).getAsJsonObject();
-        room.addProperty("zone", "None");
-        for (var mode : org.openhab.core.library.types.OnOffType.values()) {
-            String type = mode == org.openhab.core.library.types.OnOffType.ON ? "Manual" : "Schedule";
-            room.addProperty("zone", "None");
-            var patch = WorldState.parse(json).patch(0, "manual", mode);
-            assertEquals("/api/rooms/0", patch.uri());
-            assertEquals(JsonParser.parseString("{\"id\":0,\"regulation\":{\"type\":\"" + type + "\"}}"), patch.body());
-            room.addProperty("zone", "Living");
-            patch = WorldState.parse(json).patch(0, "manual", mode);
-            assertEquals("/api/zones/living", patch.uri());
-            assertEquals(JsonParser.parseString("{\"name\":\"Living\",\"regulationType\":\"" + type + "\"}"),
-                    patch.body());
-        }
-        assertThrows(IllegalArgumentException.class,
-                () -> WorldState.parse(json).patch(0, "manual", new DecimalType(1)));
-        room.remove("zone");
-        assertThrows(IllegalArgumentException.class,
-                () -> WorldState.parse(json).patch(0, "manual", org.openhab.core.library.types.OnOffType.ON));
-        room.addProperty("zone", "Unexpected");
-        assertThrows(IllegalArgumentException.class,
-                () -> WorldState.parse(json).patch(0, "manual", org.openhab.core.library.types.OnOffType.OFF));
-    }
-
-    @Test
     void roomEnumsPreserveUnknownAndMissingValuesAsUnavailable() throws Exception {
         var json = world();
         var room = json.getAsJsonArray("allRooms").get(0).getAsJsonObject();
@@ -241,8 +205,6 @@ class WorldStateTest {
             assertNull(parsed.zone());
             assertNull(parsed.regulationType());
             assertEquals(new BigDecimal("20.5"), parsed.temperature());
-            assertThrows(IllegalArgumentException.class,
-                    () -> state.patch(0, "manual", org.openhab.core.library.types.OnOffType.ON));
         }
         room.addProperty("zone", "None");
         room.add("regulation", JsonParser.parseString("{\"type\":\"Manual\"}"));
@@ -259,13 +221,6 @@ class WorldStateTest {
         assertNull(parsed.manualSetpoint());
         assertNull(parsed.regulationType());
         assertNull(parsed.zone());
-    }
-
-    @Test
-    void roomMembershipCommandsAreNotSupported() throws Exception {
-        var state = WorldState.parse(world());
-        assertThrows(IllegalArgumentException.class,
-                () -> state.patch(0, "living-zone", org.openhab.core.library.types.OnOffType.ON));
     }
 
     @Test
@@ -289,16 +244,6 @@ class WorldStateTest {
         rooms.get(0).getAsJsonObject().addProperty("zone", "None");
         rooms.get(1).getAsJsonObject().addProperty("zone", "None");
         assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).livingZoneManualState());
-        for (var mode : org.openhab.core.library.types.OnOffType.values()) {
-            var patch = WorldState.livingZonePatch("manual", mode);
-            assertEquals("/api/zones/living", patch.uri());
-            assertEquals("Living", patch.body().get("name").getAsString());
-            assertEquals(mode == org.openhab.core.library.types.OnOffType.ON ? "Manual" : "Schedule",
-                    patch.body().get("regulationType").getAsString());
-        }
-        assertThrows(IllegalArgumentException.class, () -> WorldState.livingZonePatch("manual", new DecimalType(1)));
-        assertThrows(IllegalArgumentException.class,
-                () -> WorldState.livingZonePatch("setpoint", org.openhab.core.library.types.OnOffType.ON));
     }
 
     @Test
@@ -611,56 +556,6 @@ class WorldStateTest {
                 assertEquals(java.time.ZoneOffset.of(suffix), info.getLocalTimeOffset());
             }
         }
-    }
-
-    @Test
-    void vacationTemperatureUsesSettingsLimitsAndSerializesOnlyTheSetpoint() throws Exception {
-        var json = world();
-        var settings = json.getAsJsonObject("temperatureSettings");
-        settings.add("vacationTemperature", JsonParser.parseString("""
-                {"setpoint":15,"minSetpoint":5,"maxSetpoint":35}
-                """));
-        var state = WorldState.parse(json);
-        assertEquals(new QuantityType<>("15 °C"), state.vacationTemperatureState());
-        for (String command : new String[] { "41 °F", "95 °F" }) {
-            var patch = state.vacationTemperaturePatch(new QuantityType<>(command));
-            assertEquals("/api/settings/temperature", patch.uri());
-            assertEquals(JsonParser.parseString(command.startsWith("41") ? "{\"vacationTemperature\":{\"setpoint\":5}}"
-                    : "{\"vacationTemperature\":{\"setpoint\":35}}"), patch.body());
-        }
-        assertThrows(IllegalArgumentException.class, () -> state.vacationTemperaturePatch(new DecimalType(4)));
-        assertThrows(IllegalArgumentException.class, () -> state.vacationTemperaturePatch(new DecimalType(36)));
-        assertThrows(IllegalArgumentException.class, () -> state.vacationTemperaturePatch(new QuantityType<>("15 W")));
-        assertThrows(IllegalArgumentException.class,
-                () -> state.vacationTemperaturePatch(org.openhab.core.library.types.OnOffType.ON));
-        settings.addProperty("temperatureScale", "Fahrenheit");
-        settings.add("vacationTemperature", JsonParser.parseString("""
-                {"setpoint":59,"minSetpoint":41,"maxSetpoint":95}
-                """));
-        var fahrenheit = WorldState.parse(json);
-        assertEquals(new QuantityType<>("59 °F"), fahrenheit.vacationTemperatureState());
-        assertEquals(JsonParser.parseString("{\"vacationTemperature\":{\"setpoint\":59}}"),
-                fahrenheit.vacationTemperaturePatch(new QuantityType<>("15 °C")).body());
-    }
-
-    @Test
-    void vacationTemperatureRequiresKnownScaleAndLimitsForCommands() throws Exception {
-        var json = world();
-        var settings = json.getAsJsonObject("temperatureSettings");
-        for (String value : new String[] { "null", "{}", "{\"setpoint\":15}", "{\"minSetpoint\":5}",
-                "{\"maxSetpoint\":35}", "{\"minSetpoint\":35,\"maxSetpoint\":5}" }) {
-            settings.add("vacationTemperature", JsonParser.parseString(value));
-            var state = WorldState.parse(json);
-            assertThrows(IllegalArgumentException.class, () -> state.vacationTemperaturePatch(new DecimalType(15)));
-        }
-        settings.remove("vacationTemperature");
-        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).vacationTemperatureState());
-        settings.add("vacationTemperature",
-                JsonParser.parseString("{\"setpoint\":15,\"minSetpoint\":5,\"maxSetpoint\":35}"));
-        settings.addProperty("temperatureScale", "Unknown");
-        var state = WorldState.parse(json);
-        assertEquals(org.openhab.core.types.UnDefType.UNDEF, state.vacationTemperatureState());
-        assertThrows(IllegalArgumentException.class, () -> state.vacationTemperaturePatch(new DecimalType(15)));
     }
 
     @Test

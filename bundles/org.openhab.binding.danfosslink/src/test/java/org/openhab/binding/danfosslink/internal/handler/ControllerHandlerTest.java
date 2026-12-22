@@ -46,6 +46,7 @@ import org.openhab.binding.danfosslink.internal.exception.ControllerUnavailableE
 import org.openhab.binding.danfosslink.internal.exception.RelayConnectionClosedException;
 import org.openhab.binding.danfosslink.internal.protocol.Identity;
 import org.openhab.binding.danfosslink.internal.protocol.Operation;
+import org.openhab.binding.danfosslink.internal.protocol.PatchRequest;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeRequestDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeState;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeType;
@@ -520,7 +521,7 @@ class ControllerHandlerTest {
             try {
                 handler.initialize();
                 assertTrue(finished.await(10, TimeUnit.SECONDS));
-                var patches = ArgumentCaptor.forClass(WorldState.Patch.class);
+                var patches = ArgumentCaptor.forClass(PatchRequest.class);
                 verify(session, times(2)).apply(patches.capture());
                 var sent = patches.getAllValues();
                 assertEquals("/api/zones/living", sent.get(1).uri());
@@ -1053,7 +1054,7 @@ class ControllerHandlerTest {
         try {
             handler.initialize();
             assertTrue(finished.await(10, TimeUnit.SECONDS));
-            var patch = ArgumentCaptor.forClass(WorldState.Patch.class);
+            var patch = ArgumentCaptor.forClass(PatchRequest.class);
             verify(session).apply(patch.capture());
             assertEquals("/api/settings/temperature", patch.getValue().uri());
             assertEquals(JsonParser.parseString("{\"vacationTemperature\":{\"setpoint\":16}}"),
