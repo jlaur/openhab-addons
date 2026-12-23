@@ -21,6 +21,7 @@ import java.time.ZoneId;
 import java.time.ZoneOffset;
 import java.time.ZonedDateTime;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Objects;
 
@@ -37,6 +38,7 @@ import org.openhab.binding.danfosslink.internal.protocol.dto.RegulationType;
 import org.openhab.binding.danfosslink.internal.protocol.dto.RoomDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.SystemInfoDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.SystemStatusDTO;
+import org.openhab.binding.danfosslink.internal.protocol.dto.TemperatureSettingDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.WorldDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.Zone;
 import org.openhab.core.library.types.OnOffType;
@@ -86,64 +88,74 @@ public record WorldState(Map<Integer, Room> rooms, @Nullable Unit<Temperature> u
             if (modes != null && modes.contains(null)) {
                 throw new IOException("Null mode entry in world response");
             }
-            Unit<Temperature> unit = null;
             var settings = response.temperatureSettings;
-            String scale = settings == null ? null : settings.temperatureScale;
-            if ("Celcius".equals(scale)) {
-                unit = SIUnits.CELSIUS;
-            } else if ("Fahrenheit".equals(scale)) {
-                unit = ImperialUnits.FAHRENHEIT;
-            }
-            Map<Integer, Room> rooms = new LinkedHashMap<>();
-            var allRooms = response.allRooms;
-            if (allRooms == null) {
-                throw new IOException("Missing room list");
-            }
-            for (RoomDTO room : allRooms) {
-                var identifier = room.id;
-                if (identifier == null) {
-                    throw new IOException("Missing room ID");
-                }
-                int id = identifier.intValueExact();
-                if (id < 0 || rooms.containsKey(id)) {
-                    throw new IOException("Invalid or duplicate room ID");
-                }
-                String name = room.name;
-                var setpoint = room.setpoint;
-                var regulation = room.regulation;
-                BigDecimal temperature = Boolean.FALSE.equals(room.hasTemperatureSensor) ? null
-                        : room.ambientTemperature;
-                rooms.put(id,
-                        new Room(id, name == null ? "Room " + id : name, temperature,
-                                setpoint == null ? null : setpoint.temperature, room.minSetpoint, room.maxSetpoint,
-                                room.regulationState, regulation == null ? null : regulation.atHomeSetpoint,
-                                regulation == null ? null : regulation.awaySetpoint,
-                                regulation == null ? null : regulation.manualSetpoint,
-                                regulation == null ? null : regulation.type, room.zone));
-            }
+            Unit<Temperature> unit = temperatureUnit(settings == null ? null : settings.temperatureScale);
+            Map<Integer, Room> rooms = rooms(response.allRooms);
             SystemInfoDTO info = response.systemInfo;
             SystemStatusDTO status = response.systemStatus;
-            String currentState = status == null ? null : status.currentState;
-            if (currentState != null) {
-                // The app uses the first component when the controller reports a composite state.
-                currentState = currentState.split(",", 2)[0].trim();
-                if (currentState.isEmpty()) {
-                    currentState = null;
-                }
-            }
-            var vacationTemperature = settings == null ? null : settings.vacationTemperature;
-            return new WorldState(Map.copyOf(rooms), unit, info == null ? null : info.brandingType(),
+            return new WorldState(rooms, unit, info == null ? null : info.brandingType(),
                     info == null ? null : info.serialNo(), info == null ? null : info.version(),
                     info == null ? null : info.getSystemTime(), mode(response, ModeType.VACATION, zone),
                     activeMode(response, ModeType.PAUSE, zone), activeMode(response, ModeType.AT_HOME, zone),
-                    currentState,
-                    vacationTemperature == null ? null
-                            : new TemperatureSetting(vacationTemperature.setpoint, vacationTemperature.minSetpoint,
-                                    vacationTemperature.maxSetpoint),
+                    currentState(status == null ? null : status.currentState),
+                    temperatureSetting(settings == null ? null : settings.vacationTemperature),
                     alarms(response.allUnresolvedAlarms), status == null ? null : status.outdoorTemperature);
         } catch (RuntimeException e) {
             throw new IOException("Malformed world response", e);
         }
+    }
+
+    private static @Nullable Unit<Temperature> temperatureUnit(@Nullable String scale) {
+        if ("Celcius".equals(scale)) {
+            return SIUnits.CELSIUS;
+        }
+        if ("Fahrenheit".equals(scale)) {
+            return ImperialUnits.FAHRENHEIT;
+        }
+        return null;
+    }
+
+    private static Map<Integer, Room> rooms(@Nullable List<RoomDTO> allRooms) throws IOException {
+        Map<Integer, Room> rooms = new LinkedHashMap<>();
+        if (allRooms == null) {
+            throw new IOException("Missing room list");
+        }
+        for (RoomDTO room : allRooms) {
+            var identifier = room.id;
+            if (identifier == null) {
+                throw new IOException("Missing room ID");
+            }
+            int id = identifier.intValueExact();
+            if (id < 0 || rooms.containsKey(id)) {
+                throw new IOException("Invalid or duplicate room ID");
+            }
+            String name = room.name;
+            var setpoint = room.setpoint;
+            var regulation = room.regulation;
+            BigDecimal temperature = Boolean.FALSE.equals(room.hasTemperatureSensor) ? null : room.ambientTemperature;
+            rooms.put(id,
+                    new Room(id, name == null ? "Room " + id : name, temperature,
+                            setpoint == null ? null : setpoint.temperature, room.minSetpoint, room.maxSetpoint,
+                            room.regulationState, regulation == null ? null : regulation.atHomeSetpoint,
+                            regulation == null ? null : regulation.awaySetpoint,
+                            regulation == null ? null : regulation.manualSetpoint,
+                            regulation == null ? null : regulation.type, room.zone));
+        }
+        return Map.copyOf(rooms);
+    }
+
+    private static @Nullable String currentState(@Nullable String value) {
+        if (value == null) {
+            return null;
+        }
+        // The app uses the first component when the controller reports a composite state.
+        String state = value.split(",", 2)[0].trim();
+        return state.isEmpty() ? null : state;
+    }
+
+    private static @Nullable TemperatureSetting temperatureSetting(@Nullable TemperatureSettingDTO setting) {
+        return setting == null ? null
+                : new TemperatureSetting(setting.setpoint, setting.minSetpoint, setting.maxSetpoint);
     }
 
     private static @Nullable Alarms alarms(@Nullable JsonElement value) {
