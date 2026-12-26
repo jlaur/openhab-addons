@@ -71,11 +71,11 @@ public class RoomHandler extends BaseThingHandler {
     public void initialize() {
         Integer id = getConfigAs(RoomConfiguration.class).roomId;
         if (id == null) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Missing room ID");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.missing-room-id");
             return;
         }
         if (id < 0) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Negative room ID");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.negative-room-id");
             return;
         }
 
@@ -87,7 +87,7 @@ public class RoomHandler extends BaseThingHandler {
 
         Bridge bridge = getBridge();
         if (bridge == null) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Controller Bridge is required");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.bridge-required");
             return;
         }
         bridgeStatusChanged(bridge.getStatusInfo());
@@ -217,7 +217,7 @@ public class RoomHandler extends BaseThingHandler {
             }
             WorldState.Room room = snapshot.rooms().get(roomId);
             if (room == null) {
-                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "Room missing from controller response");
+                updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, "@text/offline.communication-error.room-missing");
                 updateState(CHANNEL_TEMPERATURE, UnDefType.UNDEF);
                 updateState(CHANNEL_SETPOINT, UnDefType.UNDEF);
                 updateState(CHANNEL_REGULATION_STATE, UnDefType.UNDEF);

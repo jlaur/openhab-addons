@@ -49,7 +49,7 @@ public class LivingZoneHandler extends BaseThingHandler {
     public void initialize() {
         Bridge bridge = getBridge();
         if (bridge == null) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Controller Bridge is required");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.bridge-required");
             return;
         }
         synchronized (lifecycle) {

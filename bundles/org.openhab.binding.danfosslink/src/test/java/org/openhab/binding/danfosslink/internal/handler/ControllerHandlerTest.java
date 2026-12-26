@@ -191,7 +191,8 @@ class ControllerHandlerTest {
         for (IOException failure : new IOException[] { new ControllerUnavailableException(), new CloudServerException(),
                 new ControllerConnectionTimeoutException(),
                 new RelayConnectionClosedException(new java.io.EOFException()),
-                new MalformedResponseException("Missing room list") }) {
+                new MalformedResponseException("Missing room list"), new ControllerResponseException(400),
+                new IOException("Connection failed") }) {
             var bridge = BridgeBuilder.create(THING_TYPE_CONTROLLER, "failure").build();
             var identity = Identity.generate();
             var store = mock(PairingStore.class);
@@ -233,11 +234,19 @@ class ControllerHandlerTest {
                 assertTrue(offline.await(10, TimeUnit.SECONDS));
                 assertEquals(ThingStatusDetail.COMMUNICATION_ERROR,
                         Objects.requireNonNull(status.get()).getStatusDetail());
-                assertEquals(
-                        failure instanceof MalformedResponseException
-                                ? "Malformed controller response while reading controller state; will retry"
-                                : failure.getMessage() + "; will retry",
-                        Objects.requireNonNull(status.get()).getDescription());
+                String expected = switch (failure) {
+                    case ControllerUnavailableException ignored ->
+                        "@text/offline.communication-error.controller-unavailable";
+                    case CloudServerException ignored -> "@text/offline.communication-error.cloud-server";
+                    case ControllerConnectionTimeoutException ignored ->
+                        "@text/offline.communication-error.controller-timeout";
+                    case RelayConnectionClosedException ignored -> "@text/offline.communication-error.relay-closed";
+                    case MalformedResponseException ignored -> "@text/offline.communication-error.malformed-response";
+                    case ControllerResponseException ignored ->
+                        "@text/offline.communication-error.controller-response [400]";
+                    default -> "@text/offline.communication-error.cloud";
+                };
+                assertEquals(expected, Objects.requireNonNull(status.get()).getDescription());
                 handler.dispose();
                 handler.initialize();
                 assertTrue(online.await(10, TimeUnit.SECONDS));
@@ -470,8 +479,7 @@ class ControllerHandlerTest {
             assertTrue(pending.await(10, TimeUnit.SECONDS));
             var status = Objects.requireNonNull(reported.get());
             assertEquals(ThingStatus.OFFLINE, status.getStatus());
-            assertEquals("Use the pair action with the nine-digit code shown on the controller",
-                    status.getDescription());
+            assertEquals("@text/offline.authorization-pending.pair", status.getDescription());
             verifyNoInteractions(client);
         } finally {
             handler.dispose();
@@ -586,7 +594,7 @@ class ControllerHandlerTest {
         try {
             handler.initialize();
             assertTrue(failed.await(10, TimeUnit.SECONDS));
-            assertEquals("Controller returned HTTP 400 while writing /api/rooms/0", description.get());
+            assertEquals("@text/offline.communication-error.controller-response [400]", description.get());
             handler.dispose();
             handler.initialize();
             assertTrue(recovered.await(10, TimeUnit.SECONDS));

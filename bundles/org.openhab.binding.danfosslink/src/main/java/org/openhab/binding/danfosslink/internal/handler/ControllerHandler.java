@@ -136,8 +136,8 @@ public class ControllerHandler extends BaseBridgeHandler {
         var config = getConfigAs(ControllerConfiguration.class);
         int interval = config.refreshInterval;
         if (interval < ControllerConfiguration.MINIMUM_REFRESH_INTERVAL) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "Refresh interval must be at least "
-                    + ControllerConfiguration.MINIMUM_REFRESH_INTERVAL + " seconds");
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.refresh-interval ["
+                    + ControllerConfiguration.MINIMUM_REFRESH_INTERVAL + "]");
             return;
         }
         TimeZoneProvider selectedTimeZoneProvider = timeZoneProvider;
@@ -147,7 +147,7 @@ public class ControllerHandler extends BaseBridgeHandler {
                 selectedTimeZoneProvider = () -> zone;
             }
         } catch (DateTimeException e) {
-            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, e.getMessage());
+            updateStatus(ThingStatusDetail.CONFIGURATION_ERROR, "@text/offline.conf-error.time-zone");
             return;
         }
         synchronized (lifecycle) {
@@ -351,7 +351,7 @@ public class ControllerHandler extends BaseBridgeHandler {
             }
             Operation operation = new Operation();
             active = operation;
-            updateStatus(ThingStatus.UNKNOWN, "Pairing in progress");
+            updateStatus(ThingStatus.UNKNOWN, "@text/unknown.pairing");
             worker.execute(() -> run(operation, pin, List.of()));
         }
         return "Pairing started. Check the controller Thing status for the result.";
@@ -457,7 +457,7 @@ public class ControllerHandler extends BaseBridgeHandler {
                 synchronized (lifecycle) {
                     if (current(operation)) {
                         updateStatus(ThingStatusDetail.AUTHORIZATION_PENDING,
-                                "Use the pair action with the nine-digit code shown on the controller");
+                                "@text/offline.authorization-pending.pair");
                     }
                 }
                 return;
@@ -524,16 +524,18 @@ public class ControllerHandler extends BaseBridgeHandler {
                 if (current(operation)) {
                     logger.debug("Controller {} operation failed during {}", getThing().getUID(), stage, e);
                     updateStatus(ThingStatusDetail.COMMUNICATION_ERROR, pin == null ? switch (e) {
-                        case ControllerUnavailableException unavailable -> unavailable.getMessage() + "; will retry";
-                        case CloudServerException server -> server.getMessage() + "; will retry";
-                        case ControllerConnectionTimeoutException timeout -> timeout.getMessage() + "; will retry";
-                        case RelayConnectionClosedException closed -> closed.getMessage() + "; will retry";
+                        case ControllerUnavailableException unavailable ->
+                            "@text/offline.communication-error.controller-unavailable";
+                        case CloudServerException server -> "@text/offline.communication-error.cloud-server";
+                        case ControllerConnectionTimeoutException timeout ->
+                            "@text/offline.communication-error.controller-timeout";
+                        case RelayConnectionClosedException closed -> "@text/offline.communication-error.relay-closed";
                         case MalformedResponseException malformed ->
-                            "Malformed controller response while " + stage + "; will retry";
+                            "@text/offline.communication-error.malformed-response";
                         case ControllerResponseException rejection ->
-                            "Controller returned HTTP " + rejection.status() + " while " + stage;
-                        default -> "Cloud communication failed while " + stage + "; will retry";
-                    } : "Pairing failed; obtain a fresh code and retry the pair action");
+                            "@text/offline.communication-error.controller-response [" + rejection.status() + "]";
+                        default -> "@text/offline.communication-error.cloud";
+                    } : "@text/offline.communication-error.pairing");
                 }
             }
         } finally {
