@@ -44,11 +44,21 @@ Use a timezone ID such as `Europe/Copenhagen`, or leave it empty to use openHAB'
 | controller | timeZone        | No       | openHAB timezone | Controller timezone ID; advanced setting   |
 | room       | roomId          | Yes      |                  | Non-negative room ID supplied by discovery |
 
-The Bridge exposes the controller's serial number and firmware version as Thing properties.
-The `systemTime` property contains the last controller-reported timestamp, including its UTC offset (for example, `2026-10-16T14:30:00+02:00`).
-It updates when controller data is refreshed; it is not a continuously advancing clock and retains its last value during communication outages.
-If the reported time differs from openHAB by more than five minutes, the binding logs a warning once after each Bridge initialization.
-The binding does not set or correct the controller's clock.
+### Controller Clock
+
+The controller Bridge's `systemTime` property shows the last reported controller time, including its UTC offset.
+It updates with each refresh and retains its last value during communication outages.
+
+If the controller clock differs from openHAB by more than five minutes, the binding logs a warning once after each Bridge initialization.
+Check the clock on the Danfoss Link CC if this warning appears; the binding does not set or correct it.
+
+Pause and Vacation DateTime channels use openHAB time.
+For local controller timestamps, the binding uses the controller Bridge's optional advanced `timeZone` setting (for example, `Europe/Copenhagen`).
+Leave it empty to use the timezone configured in openHAB regional settings.
+Set it to the controller's timezone when that differs from openHAB; invalid timezone IDs put the Bridge OFFLINE with a configuration error.
+The binding accounts for daylight-saving transitions and compensates for differences between the controller clock and openHAB time.
+Small differences in reported dates can occur because of network latency and timestamp precision.
+Clock compensation requires a valid controller timestamp.
 
 ## Channels
 
@@ -139,16 +149,6 @@ The `home-selected` channels represent staged intent, not the actual override me
 Changes made in the app or on the controller update `home` without overwriting staged selections.
 Selections start OFF, survive ordinary polls, reconnects and cancellation, and reset when the Bridge is reinitialized (including a binding restart).
 
-### Controller Clock Conversion
-
-Pause and Vacation DateTime channels use openHAB time.
-For local controller timestamps, the binding uses the controller Bridge's optional advanced `timeZone` setting (for example, `Europe/Copenhagen`).
-Leave it empty to use the timezone configured in openHAB regional settings.
-Set it to the controller's timezone when that differs from openHAB; invalid timezone IDs put the Bridge OFFLINE with a configuration error.
-The binding accounts for daylight-saving transitions and compensates for differences between the controller clock and openHAB time.
-Small differences in reported dates can occur because of network latency and timestamp precision.
-Clock compensation requires a valid controller timestamp and does not change the controller's clock.
-
 ### Pause
 
 Send ON to `pause` to start a one-hour pause, or restart that hour if already active.
@@ -161,7 +161,7 @@ The binding always supplies an end time when activating Pause and cannot request
 `pause-until` reports the controller's end timestamp, or `UNDEF` when inactive or no end is reported.
 Missing or unrecognized Pause data produces `UNDEF` for both channels.
 
-Timestamps use the configured timezone and the clock-skew conversion described above.
+Timestamps use the configured timezone and [controller clock conversion](#controller-clock).
 
 ### Vacation
 
@@ -182,7 +182,7 @@ Sending ON with neither date staged starts vacation immediately without an end t
 Sending ON with both dates staged plans the interval: both dates must be in the future, with end later than start.
 Incomplete, expired, or reversed intervals are rejected and logged at DEBUG; they never fall back to indefinite vacation.
 DateTime commands identify absolute times.
-Dates use whole-second precision and the controller clock conversion described above.
+Dates use whole-second precision and [controller clock conversion](#controller-clock).
 
 While Planned, changing either date immediately submits the updated interval using the other date from a fresh controller response.
 Each command must leave a valid future interval.
