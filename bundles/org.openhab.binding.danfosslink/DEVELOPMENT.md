@@ -100,6 +100,17 @@ The Living-zone Thing's `manual` switch uses the same zone command as the manual
 
 ## Schedules
 
+Schedule reads run after normal heating updates.
+A linked channel is read on the first controller poll after its 15-minute refresh interval, or after a requested refresh.
+Failed reads and unavailable schedules are retried on the first normal poll after one minute.
+
+Pending edits to the same target merge by weekday, including edits made through different member Things; the latest edit to each weekday wins.
+Before sending, the binding checks fresh room membership and rejects an edit if an originating room has changed membership or disappeared.
+
+An HTTP rejection, a missing schedule, or validation failure in `HeatingSchedule.display()` publishes `UNDEF`.
+An `IOException`, including `MalformedResponseException` while decoding the room response, retains the previous schedule and stops further optional reads on that session.
+Successful heating updates remain published in either case.
+
 Living-zone Things and member rooms read through the lowest-ID Living-zone member in the current world response.
 Consumers using that same member share a single detailed room request within the poll.
 
