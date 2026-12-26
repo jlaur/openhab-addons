@@ -23,6 +23,7 @@ import java.util.concurrent.Future;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.mockito.ArgumentCaptor;
+import org.openhab.binding.danfosslink.internal.exception.MalformedResponseException;
 import org.openhab.binding.danfosslink.internal.protocol.Grid;
 import org.openhab.binding.danfosslink.internal.protocol.Identity;
 import org.openhab.binding.danfosslink.internal.protocol.Operation;
@@ -79,7 +80,7 @@ class AlarmsTest {
             try (var client = new CloudClient(mock(Identity.class), new Operation());
                     var session = client.new Session(peer, mock(Future.class))) {
                 assertEquals(1, session.alarms().count());
-                assertThrows(IOException.class, session::alarms);
+                assertThrows(MalformedResponseException.class, session::alarms);
                 var requests = ArgumentCaptor.forClass(byte[].class);
                 verify(peer, times(2)).send(requests.capture());
                 var request = JsonParser

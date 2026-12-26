@@ -22,7 +22,9 @@ import org.openhab.binding.danfosslink.internal.protocol.Identity;
 import org.openhab.core.storage.Storage;
 
 import com.google.gson.Gson;
+import com.google.gson.JsonElement;
 import com.google.gson.JsonObject;
+import com.google.gson.JsonParseException;
 import com.google.gson.JsonParser;
 
 /**
@@ -48,15 +50,34 @@ public final class PairingStore {
             return credentials;
         }
         try {
-            var object = JsonParser.parseString(value).getAsJsonObject();
-            Identity identity = Identity.decode(object.get("identity").getAsString());
-            X509CertificateHolder controller = object.has("controller")
-                    ? new X509CertificateHolder(Base64.getDecoder().decode(object.get("controller").getAsString()))
-                    : null;
+            var parsed = JsonParser.parseString(value);
+            if (!parsed.isJsonObject()) {
+                throw new IOException("Invalid persisted pairing data");
+            }
+            var object = parsed.getAsJsonObject();
+            Identity identity = Identity.decode(storedString(object.get("identity")));
+            X509CertificateHolder controller = null;
+            if (object.has("controller")) {
+                String encoded = storedString(object.get("controller"));
+                byte[] certificate;
+                try {
+                    certificate = Base64.getDecoder().decode(encoded);
+                } catch (IllegalArgumentException e) {
+                    throw new IOException("Invalid persisted controller certificate encoding", e);
+                }
+                controller = new X509CertificateHolder(certificate);
+            }
             return new Credentials(identity, controller);
-        } catch (RuntimeException e) {
+        } catch (JsonParseException e) {
             throw new IOException("Invalid persisted pairing data", e);
         }
+    }
+
+    private static String storedString(@Nullable JsonElement value) throws IOException {
+        if (value == null || !value.isJsonPrimitive() || !value.getAsJsonPrimitive().isString()) {
+            throw new IOException("Missing or invalid persisted pairing field");
+        }
+        return value.getAsString();
     }
 
     public synchronized void save(String uid, Credentials credentials) throws IOException {

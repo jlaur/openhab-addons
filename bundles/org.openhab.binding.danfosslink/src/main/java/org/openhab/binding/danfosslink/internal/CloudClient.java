@@ -12,6 +12,7 @@
  */
 package org.openhab.binding.danfosslink.internal;
 
+import static org.openhab.binding.danfosslink.internal.DanfossLinkBindingConstants.BINDING_ID;
 import static org.openhab.binding.danfosslink.internal.ProtocolJson.GSON;
 
 import java.io.IOException;
@@ -24,6 +25,7 @@ import org.bouncycastle.cert.X509CertificateHolder;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 import org.openhab.binding.danfosslink.internal.exception.ControllerResponseException;
+import org.openhab.binding.danfosslink.internal.exception.MalformedResponseException;
 import org.openhab.binding.danfosslink.internal.protocol.Alarms;
 import org.openhab.binding.danfosslink.internal.protocol.Grid;
 import org.openhab.binding.danfosslink.internal.protocol.HeatingSchedule;
@@ -53,7 +55,7 @@ import com.google.gson.JsonParseException;
 @NonNullByDefault
 public final class CloudClient implements AutoCloseable {
     private final Logger logger = LoggerFactory.getLogger(CloudClient.class);
-    private static final ExecutorService CONTROL = ThreadPoolManager.getPool("binding-danfosslink-control");
+    private static final ExecutorService CONTROL = ThreadPoolManager.getPool("binding-" + BINDING_ID + "-control");
     private final Operation operation;
     private final Grid grid;
     private int requestId;
@@ -114,11 +116,11 @@ public final class CloudClient implements AutoCloseable {
                 RoomDetailsDTO room = GSON.fromJson(content, RoomDetailsDTO.class);
                 var id = room == null ? null : room.id;
                 if (room == null || id == null || id.compareTo(java.math.BigDecimal.valueOf(roomId)) != 0) {
-                    throw new IOException("Missing or mismatched room ID");
+                    throw new MalformedResponseException("Missing or mismatched room ID");
                 }
                 return room;
             } catch (JsonParseException e) {
-                throw new IOException("Malformed room response", e);
+                throw new MalformedResponseException("Malformed room response", e);
             }
         }
 
@@ -238,20 +240,20 @@ public final class CloudClient implements AutoCloseable {
             json = json.replace("\"content\":}}", "\"content\":null}}");
             ResponseEnvelopeDTO envelope = GSON.fromJson(json, ResponseEnvelopeDTO.class);
             if (envelope == null || envelope.id == null) {
-                throw new IOException("Missing controller response ID");
+                throw new MalformedResponseException("Missing controller response ID");
             }
             if (envelope.id != id) {
                 logger.debug("Controller response ID {} does not match request {}", envelope.id, id);
-                throw new IOException("Mismatched controller response ID");
+                throw new MalformedResponseException("Mismatched controller response ID");
             }
             var message = envelope.data;
             if (message == null || !"JsonWebResponse".equals(message.type)) {
-                throw new IOException("Missing or unexpected controller response type");
+                throw new MalformedResponseException("Missing or unexpected controller response type");
             }
             var response = message.data;
             Integer status = response == null ? null : response.status;
             if (response == null || status == null) {
-                throw new IOException("Missing controller response status");
+                throw new MalformedResponseException("Missing controller response status");
             }
             logger.trace("Controller response {}: HTTP {}", id, status);
             if (status < 200 || status >= 300) {
@@ -263,20 +265,20 @@ public final class CloudClient implements AutoCloseable {
             }
             JsonElement content = response.content;
             if (content == null) {
-                throw new IOException("Missing controller response content");
+                throw new MalformedResponseException("Missing controller response content");
             }
             // Empty write acknowledgements use JSON null; world() requires an object.
             return content;
         } catch (JsonParseException e) {
             logger.debug("Cannot parse controller response for request {} ({}; {} bytes)", id,
                     e.getClass().getSimpleName(), bytes.length);
-            throw new IOException("Malformed controller response", e);
+            throw new MalformedResponseException("Malformed controller response", e);
         }
     }
 
     private static JsonObject object(@Nullable JsonElement value, String field) throws IOException {
         if (value == null || !value.isJsonObject()) {
-            throw new IOException("Missing or invalid controller response " + field);
+            throw new MalformedResponseException("Missing or invalid controller response " + field);
         }
         return value.getAsJsonObject();
     }

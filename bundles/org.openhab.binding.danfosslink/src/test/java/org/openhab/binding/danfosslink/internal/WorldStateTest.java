@@ -23,6 +23,7 @@ import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.danfosslink.internal.exception.MalformedResponseException;
 import org.openhab.binding.danfosslink.internal.protocol.Identity;
 import org.openhab.binding.danfosslink.internal.protocol.Operation;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeState;
@@ -158,8 +159,8 @@ class WorldStateTest {
         assertNull(java.util.Objects.requireNonNull(state.rooms().get(0)).temperature());
         assertNull(java.util.Objects.requireNonNull(state.rooms().get(0)).setpoint());
         json.getAsJsonArray("allRooms").add(room.deepCopy());
-        assertThrows(IOException.class, () -> WorldState.parse(json));
-        assertThrows(IOException.class, () -> WorldState.parse(new JsonObject()));
+        assertThrows(MalformedResponseException.class, () -> WorldState.parse(json));
+        assertThrows(MalformedResponseException.class, () -> WorldState.parse(new JsonObject()));
     }
 
     @Test
@@ -175,8 +176,18 @@ class WorldStateTest {
         var loaded = new PairingStore(storage).load("controller");
         assertEquals(first.identity.encode(), loaded.identity.encode());
         assertEquals(controller, loaded.controller);
-        values.put("broken", "{}");
-        assertThrows(IOException.class, () -> new PairingStore(storage).load("broken"));
+        for (String invalid : new String[] { "{}", "null", "[]", "{\"identity\":null}", "{\"identity\":{}}",
+                "{\"identity\":42}", "not JSON" }) {
+            values.put("broken", invalid);
+            assertThrows(IOException.class, () -> new PairingStore(storage).load("broken"));
+        }
+        var invalidCertificate = new JsonObject();
+        invalidCertificate.addProperty("identity", first.identity.encode());
+        for (String invalid : new String[] { "null", "{}", "\"%%%\"" }) {
+            invalidCertificate.add("controller", JsonParser.parseString(invalid));
+            values.put("broken", invalidCertificate.toString());
+            assertThrows(IOException.class, () -> new PairingStore(storage).load("broken"));
+        }
     }
 
     @Test
@@ -263,7 +274,7 @@ class WorldStateTest {
         assertNull(WorldState.parse(json).vacation());
         mode.addProperty("state", "Planned");
         mode.addProperty("startTime", "not-a-date");
-        assertThrows(IOException.class, () -> WorldState.parse(json));
+        assertThrows(MalformedResponseException.class, () -> WorldState.parse(json));
         mode.remove("startTime");
         mode.remove("endTime");
         mode.addProperty("state", "Inactive");
@@ -342,7 +353,7 @@ class WorldStateTest {
         for (String room : new String[] { "{}", "{\"id\":null}", "{\"id\":1.5}", "{\"id\":-1}", "{\"id\":2147483648}",
                 "null" }) {
             var json = JsonParser.parseString("{\"allRooms\":[" + room + "]}").getAsJsonObject();
-            assertThrows(IOException.class, () -> WorldState.parse(json));
+            assertThrows(MalformedResponseException.class, () -> WorldState.parse(json));
         }
     }
 
@@ -378,7 +389,7 @@ class WorldStateTest {
         }
         mode.addProperty("state", "Active");
         mode.addProperty("endTime", "bad-date");
-        assertThrows(IOException.class, () -> WorldState.parse(json));
+        assertThrows(MalformedResponseException.class, () -> WorldState.parse(json));
         json.getAsJsonObject("systemInfo").addProperty("systemTime", "2026-10-17T12:00:00Z");
         mode.addProperty("endTime", "2026-10-17T14:05:00");
         mode.addProperty("endTimeUtc", "2026-10-17T12:05:00Z");
@@ -436,10 +447,11 @@ class WorldStateTest {
     void malformedModesFailTheResponseAndAValidResponseRecovers() throws Exception {
         for (String modes : new String[] { "{}", "[null]", "[42]", "[{\"type\":\"Vacation\",\"state\":{}}]",
                 "[{\"type\":\"Pause\",\"state\":\"Active\",\"endTime\":\"bad-date\"}]",
-                "[{\"type\":\"FutureMode\",\"endTime\":\"bad-date\"}]" }) {
+                "[{\"type\":\"FutureMode\",\"endTime\":\"bad-date\"}]",
+                "[{\"type\":\"Vacation\",\"state\":\"Planned\",\"endTimeUtc\":\"+1000000000-12-31T23:59:59Z\"}]" }) {
             var json = world();
             json.add("modes", JsonParser.parseString(modes));
-            assertThrows(IOException.class, () -> WorldState.parse(json));
+            assertThrows(MalformedResponseException.class, () -> WorldState.parse(json));
             json.add("modes", JsonParser.parseString("""
                     [{"type":"Vacation","state":"Inactive"}]
                     """));

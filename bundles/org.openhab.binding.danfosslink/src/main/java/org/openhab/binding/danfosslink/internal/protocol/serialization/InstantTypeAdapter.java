@@ -14,10 +14,12 @@ package org.openhab.binding.danfosslink.internal.protocol.serialization;
 
 import java.io.IOException;
 import java.time.Instant;
+import java.time.format.DateTimeParseException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
 
+import com.google.gson.JsonParseException;
 import com.google.gson.TypeAdapter;
 import com.google.gson.stream.JsonReader;
 import com.google.gson.stream.JsonToken;
@@ -36,7 +38,12 @@ public final class InstantTypeAdapter extends TypeAdapter<Instant> {
             reader.nextNull();
             return null;
         }
-        return Instant.parse(reader.nextString());
+        String value = reader.nextString();
+        try {
+            return Instant.parse(value);
+        } catch (DateTimeParseException e) {
+            throw new JsonParseException("Invalid Instant timestamp", e);
+        }
     }
 
     @Override

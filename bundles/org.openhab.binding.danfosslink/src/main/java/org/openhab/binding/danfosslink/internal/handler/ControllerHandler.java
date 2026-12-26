@@ -46,6 +46,7 @@ import org.openhab.binding.danfosslink.internal.exception.CloudServerException;
 import org.openhab.binding.danfosslink.internal.exception.ControllerConnectionTimeoutException;
 import org.openhab.binding.danfosslink.internal.exception.ControllerResponseException;
 import org.openhab.binding.danfosslink.internal.exception.ControllerUnavailableException;
+import org.openhab.binding.danfosslink.internal.exception.MalformedResponseException;
 import org.openhab.binding.danfosslink.internal.exception.RelayConnectionClosedException;
 import org.openhab.binding.danfosslink.internal.protocol.Alarms;
 import org.openhab.binding.danfosslink.internal.protocol.ControllerTime;
@@ -527,6 +528,8 @@ public class ControllerHandler extends BaseBridgeHandler {
                         case CloudServerException server -> server.getMessage() + "; will retry";
                         case ControllerConnectionTimeoutException timeout -> timeout.getMessage() + "; will retry";
                         case RelayConnectionClosedException closed -> closed.getMessage() + "; will retry";
+                        case MalformedResponseException malformed ->
+                            "Malformed controller response while " + stage + "; will retry";
                         case ControllerResponseException rejection ->
                             "Controller returned HTTP " + rejection.status() + " while " + stage;
                         default -> "Cloud communication failed while " + stage + "; will retry";

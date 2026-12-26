@@ -18,6 +18,7 @@ import java.io.IOException;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.eclipse.jdt.annotation.Nullable;
+import org.openhab.binding.danfosslink.internal.exception.MalformedResponseException;
 import org.openhab.binding.danfosslink.internal.protocol.dto.AlarmDTO;
 
 import com.google.gson.JsonElement;
@@ -32,21 +33,21 @@ import com.google.gson.JsonParseException;
 public record Alarms(int count, String json) {
     public static Alarms parse(@Nullable JsonElement content) throws IOException {
         if (content == null || !content.isJsonArray()) {
-            throw new IOException("Missing or malformed alarm collection");
+            throw new MalformedResponseException("Missing or malformed alarm collection");
         }
         var array = content.getAsJsonArray();
         try {
             for (JsonElement element : array) {
                 if (!element.isJsonObject()) {
-                    throw new IOException("Malformed alarm entry");
+                    throw new MalformedResponseException("Malformed alarm entry");
                 }
                 AlarmDTO alarm = GSON.fromJson(element, AlarmDTO.class);
                 if (alarm == null || alarm.id == null) {
-                    throw new IOException("Missing alarm ID");
+                    throw new MalformedResponseException("Missing alarm ID");
                 }
             }
         } catch (JsonParseException e) {
-            throw new IOException("Malformed alarm entry", e);
+            throw new MalformedResponseException("Malformed alarm entry", e);
         }
         return new Alarms(array.size(), array.toString());
     }

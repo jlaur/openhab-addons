@@ -43,6 +43,7 @@ import org.openhab.binding.danfosslink.internal.exception.CloudServerException;
 import org.openhab.binding.danfosslink.internal.exception.ControllerConnectionTimeoutException;
 import org.openhab.binding.danfosslink.internal.exception.ControllerResponseException;
 import org.openhab.binding.danfosslink.internal.exception.ControllerUnavailableException;
+import org.openhab.binding.danfosslink.internal.exception.MalformedResponseException;
 import org.openhab.binding.danfosslink.internal.exception.RelayConnectionClosedException;
 import org.openhab.binding.danfosslink.internal.protocol.Identity;
 import org.openhab.binding.danfosslink.internal.protocol.Operation;
@@ -189,16 +190,23 @@ class ControllerHandlerTest {
     void connectionFailuresPublishSpecificStatusAndRecover() throws Exception {
         for (IOException failure : new IOException[] { new ControllerUnavailableException(), new CloudServerException(),
                 new ControllerConnectionTimeoutException(),
-                new RelayConnectionClosedException(new java.io.EOFException()) }) {
+                new RelayConnectionClosedException(new java.io.EOFException()),
+                new MalformedResponseException("Missing room list") }) {
             var bridge = BridgeBuilder.create(THING_TYPE_CONTROLLER, "failure").build();
             var identity = Identity.generate();
             var store = mock(PairingStore.class);
             when(store.load(anyString())).thenReturn(new PairingStore.Credentials(identity, identity.certificate));
             var client = mock(CloudClient.class);
             var session = mock(CloudClient.Session.class);
-            when(client.open(any())).thenThrow(failure).thenReturn(session);
-            when(session.world(any())).thenReturn(
-                    new WorldState(Map.of(), null, null, null, null, null, null, null, null, null, null, null, null));
+            var recovered = new WorldState(Map.of(), null, null, null, null, null, null, null, null, null, null, null,
+                    null);
+            if (failure instanceof MalformedResponseException) {
+                when(client.open(any())).thenReturn(session);
+                when(session.world(any())).thenThrow(failure).thenReturn(recovered);
+            } else {
+                when(client.open(any())).thenThrow(failure).thenReturn(session);
+                when(session.world(any())).thenReturn(recovered);
+            }
             var handler = new ControllerHandler(bridge, store, mock(DanfossLinkStateDescriptionProvider.class)) {
                 @Override
                 CloudClient connect(Identity credentials, Operation operation) {
@@ -225,7 +233,10 @@ class ControllerHandlerTest {
                 assertTrue(offline.await(10, TimeUnit.SECONDS));
                 assertEquals(ThingStatusDetail.COMMUNICATION_ERROR,
                         Objects.requireNonNull(status.get()).getStatusDetail());
-                assertEquals(failure.getMessage() + "; will retry",
+                assertEquals(
+                        failure instanceof MalformedResponseException
+                                ? "Malformed controller response while reading controller state; will retry"
+                                : failure.getMessage() + "; will retry",
                         Objects.requireNonNull(status.get()).getDescription());
                 handler.dispose();
                 handler.initialize();
