@@ -15,17 +15,12 @@ The Living-zone Thing needs no configuration parameters.
 
 ## Pairing
 
-On the controller, start the procedure for connecting a new app and obtain its nine-digit pairing code.
-Invoke the controller's `pair` Thing action while that code is valid.
-Keep the code as a string to preserve leading zeroes.
+Pair the controller directly from Main UI:
 
-For example, run this Rules DSL script once, substituting your Bridge UID and current pairing code:
-
-```java
-val actions = getActions("danfosslink", "danfosslink:controller:home")
-val result = actions.pair("012345678")
-logInfo("danfosslink", "{}", result)
-```
+1. On the Danfoss Link CC, start the procedure for connecting a new app and obtain its nine-digit pairing code.
+1. In Main UI, open **Settings → Things** and select your Danfoss Link controller Bridge.
+1. Open **Actions** and select **Pair Controller**.
+1. Enter the nine-digit code, including any leading zeroes, and run the action while the code is valid.
 
 The action returns immediately; the Bridge status reports the outcome.
 If the Bridge is busy, wait for the current operation to finish and invoke the action again.
