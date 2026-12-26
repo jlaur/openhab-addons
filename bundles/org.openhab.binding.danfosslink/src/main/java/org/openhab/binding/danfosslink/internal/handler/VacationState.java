@@ -125,7 +125,10 @@ final class VacationState {
         if (current == null) {
             return UnDefType.UNDEF;
         }
-        boolean inactive = current.state() == ModeState.INACTIVE;
+        boolean inactive = switch (current.state()) {
+            case INACTIVE -> true;
+            case ACTIVE, PLANNED -> false;
+        };
         return switch (channel) {
             case CHANNEL_VACATION -> inactive ? OnOffType.OFF : OnOffType.ON;
             case CHANNEL_VACATION_STATE -> new StringType(current.state().toString());

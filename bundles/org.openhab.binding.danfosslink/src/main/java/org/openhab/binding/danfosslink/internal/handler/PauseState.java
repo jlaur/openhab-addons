@@ -69,7 +69,10 @@ final class PauseState {
         if (pause == null) {
             return UnDefType.UNDEF;
         }
-        boolean active = pause.state() == ModeState.ACTIVE;
+        boolean active = switch (pause.state()) {
+            case ACTIVE -> true;
+            case INACTIVE, PLANNED -> false;
+        };
         Instant end = pause.end();
         return switch (channel) {
             case CHANNEL_PAUSE -> active ? OnOffType.ON : OnOffType.OFF;

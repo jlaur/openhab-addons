@@ -207,8 +207,11 @@ public record WorldState(Map<Integer, Room> rooms, @Nullable Unit<Temperature> u
                 type = memberType;
             }
         }
-        return type == RegulationType.MANUAL ? OnOffType.ON
-                : type == RegulationType.SCHEDULE ? OnOffType.OFF : UnDefType.UNDEF;
+        return switch (type) {
+            case MANUAL -> OnOffType.ON;
+            case SCHEDULE -> OnOffType.OFF;
+            case null -> UnDefType.UNDEF;
+        };
     }
 
     public State outdoorTemperatureState() {

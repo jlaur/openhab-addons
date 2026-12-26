@@ -128,10 +128,11 @@ final class HomeSelection {
         if (room == null) {
             return UnDefType.UNDEF;
         }
-        if (room.zone() == Zone.LIVING) {
-            return livingZone ? OnOffType.ON : OnOffType.OFF;
-        }
-        return room.zone() == Zone.NONE ? rooms.contains(roomId) ? OnOffType.ON : OnOffType.OFF : UnDefType.UNDEF;
+        return switch (room.zone()) {
+            case LIVING -> livingZone ? OnOffType.ON : OnOffType.OFF;
+            case NONE -> rooms.contains(roomId) ? OnOffType.ON : OnOffType.OFF;
+            case null -> UnDefType.UNDEF;
+        };
     }
 
     Request request(OnOffType command) {
@@ -139,6 +140,12 @@ final class HomeSelection {
     }
 
     static State reported(WorldState.@Nullable Mode home) {
-        return home == null ? UnDefType.UNDEF : home.state() == ModeState.ACTIVE ? OnOffType.ON : OnOffType.OFF;
+        if (home == null) {
+            return UnDefType.UNDEF;
+        }
+        return switch (home.state()) {
+            case ACTIVE -> OnOffType.ON;
+            case INACTIVE, PLANNED -> OnOffType.OFF;
+        };
     }
 }

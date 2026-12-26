@@ -230,7 +230,11 @@ public class RoomHandler extends BaseThingHandler {
                 return;
             }
             Zone zone = room.zone();
-            String livingZone = zone == Zone.LIVING ? "true" : zone == Zone.NONE ? "false" : null;
+            String livingZone = switch (zone) {
+                case LIVING -> "true";
+                case NONE -> "false";
+                case null -> null;
+            };
             if (!Objects.equals(getThing().getProperties().get(PROPERTY_LIVING_ZONE), livingZone)) {
                 schedule.invalidate();
                 updateState(CHANNEL_SCHEDULE, UnDefType.UNDEF);
@@ -243,8 +247,11 @@ public class RoomHandler extends BaseThingHandler {
             updateState(CHANNEL_AWAY_SETPOINT, temperature(room.awaySetpoint(), snapshot.unit()));
             updateState(CHANNEL_MANUAL_SETPOINT, temperature(room.manualSetpoint(), snapshot.unit()));
             RegulationType type = room.regulationType();
-            updateState(CHANNEL_MANUAL, type == RegulationType.MANUAL ? OnOffType.ON
-                    : type == RegulationType.SCHEDULE ? OnOffType.OFF : UnDefType.UNDEF);
+            updateState(CHANNEL_MANUAL, switch (type) {
+                case MANUAL -> OnOffType.ON;
+                case SCHEDULE -> OnOffType.OFF;
+                case null -> UnDefType.UNDEF;
+            });
             String regulation = room.regulationState();
             updateState(CHANNEL_REGULATION_STATE, regulation == null ? UnDefType.UNDEF : new StringType(regulation));
             updateStatus(ThingStatus.ONLINE);
