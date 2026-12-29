@@ -18,21 +18,37 @@ import static org.mockito.Mockito.*;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.net.Socket;
+import java.time.Instant;
+import java.time.LocalDateTime;
+import java.time.ZoneId;
+import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.danfosslink.internal.exception.MalformedResponseException;
+import org.openhab.binding.danfosslink.internal.protocol.ControllerTime;
 import org.openhab.binding.danfosslink.internal.protocol.Identity;
 import org.openhab.binding.danfosslink.internal.protocol.Operation;
+import org.openhab.binding.danfosslink.internal.protocol.dto.ModeDTO;
+import org.openhab.binding.danfosslink.internal.protocol.dto.ModeRequestDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeState;
+import org.openhab.binding.danfosslink.internal.protocol.dto.ModeType;
 import org.openhab.binding.danfosslink.internal.protocol.dto.RegulationType;
+import org.openhab.binding.danfosslink.internal.protocol.dto.SystemInfoDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.Zone;
+import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
+import org.openhab.core.library.unit.ImperialUnits;
 import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.storage.Storage;
+import org.openhab.core.types.UnDefType;
 
+import com.google.gson.JsonArray;
+import com.google.gson.JsonNull;
 import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
@@ -62,7 +78,7 @@ class WorldStateTest {
         assertEquals(SIUnits.CELSIUS, state.unit());
         assertEquals("123", state.serialNumber());
         assertEquals("4.2", state.firmware());
-        assertEquals(new BigDecimal("20.5"), java.util.Objects.requireNonNull(state.rooms().get(0)).temperature());
+        assertEquals(new BigDecimal("20.5"), Objects.requireNonNull(state.rooms().get(0)).temperature());
     }
 
     @Test
@@ -73,7 +89,7 @@ class WorldStateTest {
                 {"type":"Schedule","atHomeSetpoint":22,"awaySetpoint":17,"manualSetpoint":20}
                 """));
         room.addProperty("zone", "Living");
-        var parsed = java.util.Objects.requireNonNull(WorldState.parse(json).rooms().get(0));
+        var parsed = Objects.requireNonNull(WorldState.parse(json).rooms().get(0));
         assertEquals(new BigDecimal("22"), parsed.homeSetpoint());
         assertEquals(new BigDecimal("17"), parsed.awaySetpoint());
         assertEquals(new BigDecimal("20"), parsed.manualSetpoint());
@@ -85,7 +101,7 @@ class WorldStateTest {
     void vacationTemperatureUsesReportedScaleAndPreservesMissingValues() throws Exception {
         var json = world();
         var settings = json.getAsJsonObject("temperatureSettings");
-        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).vacationTemperatureState());
+        assertEquals(UnDefType.UNDEF, WorldState.parse(json).vacationTemperatureState());
         settings.add("vacationTemperature", JsonParser.parseString("""
                 {"setpoint":15,"minSetpoint":5,"maxSetpoint":35}
                 """));
@@ -96,31 +112,31 @@ class WorldStateTest {
                 """));
         assertEquals(new QuantityType<>("59 °F"), WorldState.parse(json).vacationTemperatureState());
         settings.addProperty("temperatureScale", "Unknown");
-        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).vacationTemperatureState());
+        assertEquals(UnDefType.UNDEF, WorldState.parse(json).vacationTemperatureState());
     }
 
     @Test
     void outdoorTemperatureUsesReportedScaleAndPreservesMissingValues() throws Exception {
         var json = world();
-        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).outdoorTemperatureState());
+        assertEquals(UnDefType.UNDEF, WorldState.parse(json).outdoorTemperatureState());
         var status = new JsonObject();
         json.add("systemStatus", status);
-        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).outdoorTemperatureState());
+        assertEquals(UnDefType.UNDEF, WorldState.parse(json).outdoorTemperatureState());
         for (String value : new String[] { "-4.5", "0", "12.3" }) {
             status.addProperty("outdoorTemperature", new BigDecimal(value));
             assertEquals(new QuantityType<>(new BigDecimal(value), SIUnits.CELSIUS),
                     WorldState.parse(json).outdoorTemperatureState());
         }
         json.getAsJsonObject("temperatureSettings").addProperty("temperatureScale", "Fahrenheit");
-        assertEquals(new QuantityType<>(new BigDecimal("12.3"), org.openhab.core.library.unit.ImperialUnits.FAHRENHEIT),
+        assertEquals(new QuantityType<>(new BigDecimal("12.3"), ImperialUnits.FAHRENHEIT),
                 WorldState.parse(json).outdoorTemperatureState());
         json.getAsJsonObject("temperatureSettings").addProperty("temperatureScale", "Unknown");
-        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).outdoorTemperatureState());
+        assertEquals(UnDefType.UNDEF, WorldState.parse(json).outdoorTemperatureState());
         json.remove("temperatureSettings");
-        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).outdoorTemperatureState());
-        status.add("outdoorTemperature", com.google.gson.JsonNull.INSTANCE);
+        assertEquals(UnDefType.UNDEF, WorldState.parse(json).outdoorTemperatureState());
+        status.add("outdoorTemperature", JsonNull.INSTANCE);
         json.add("temperatureSettings", world().get("temperatureSettings"));
-        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).outdoorTemperatureState());
+        assertEquals(UnDefType.UNDEF, WorldState.parse(json).outdoorTemperatureState());
     }
 
     @Test
@@ -137,13 +153,13 @@ class WorldStateTest {
             status.addProperty("currentState", value);
             var snapshot = WorldState.parse(json);
             assertEquals(value, snapshot.currentState());
-            assertEquals(ModeState.INACTIVE, java.util.Objects.requireNonNull(snapshot.home()).state());
+            assertEquals(ModeState.INACTIVE, Objects.requireNonNull(snapshot.home()).state());
         }
         status.addProperty("currentState", "AtHome, Away");
         assertEquals("AtHome", WorldState.parse(json).currentState());
         status.addProperty("currentState", " ");
         assertNull(WorldState.parse(json).currentState());
-        status.add("currentState", com.google.gson.JsonNull.INSTANCE);
+        status.add("currentState", JsonNull.INSTANCE);
         assertNull(WorldState.parse(json).currentState());
     }
 
@@ -156,8 +172,8 @@ class WorldStateTest {
         room.remove("setpoint");
         var state = WorldState.parse(json);
         assertNull(state.unit());
-        assertNull(java.util.Objects.requireNonNull(state.rooms().get(0)).temperature());
-        assertNull(java.util.Objects.requireNonNull(state.rooms().get(0)).setpoint());
+        assertNull(Objects.requireNonNull(state.rooms().get(0)).temperature());
+        assertNull(Objects.requireNonNull(state.rooms().get(0)).setpoint());
         json.getAsJsonArray("allRooms").add(room.deepCopy());
         assertThrows(MalformedResponseException.class, () -> WorldState.parse(json));
         assertThrows(MalformedResponseException.class, () -> WorldState.parse(new JsonObject()));
@@ -212,21 +228,21 @@ class WorldStateTest {
             room.add("zone", JsonParser.parseString(value));
             room.add("regulation", JsonParser.parseString("{\"type\":" + value + "}"));
             var state = WorldState.parse(json);
-            var parsed = java.util.Objects.requireNonNull(state.rooms().get(0));
+            var parsed = Objects.requireNonNull(state.rooms().get(0));
             assertNull(parsed.zone());
             assertNull(parsed.regulationType());
             assertEquals(new BigDecimal("20.5"), parsed.temperature());
         }
         room.addProperty("zone", "None");
         room.add("regulation", JsonParser.parseString("{\"type\":\"Manual\"}"));
-        var parsed = java.util.Objects.requireNonNull(WorldState.parse(json).rooms().get(0));
+        var parsed = Objects.requireNonNull(WorldState.parse(json).rooms().get(0));
         assertEquals(Zone.NONE, parsed.zone());
         assertEquals(RegulationType.MANUAL, parsed.regulationType());
     }
 
     @Test
     void absentRegulationDoesNotInventPersistentSettings() throws Exception {
-        var parsed = java.util.Objects.requireNonNull(WorldState.parse(world()).rooms().get(0));
+        var parsed = Objects.requireNonNull(WorldState.parse(world()).rooms().get(0));
         assertNull(parsed.homeSetpoint());
         assertNull(parsed.awaySetpoint());
         assertNull(parsed.manualSetpoint());
@@ -242,19 +258,19 @@ class WorldStateTest {
                 {"id":1,"zone":"Living","regulation":{"type":"Manual"}},
                 {"id":2,"zone":"None","regulation":{"type":"Schedule"}}]}
                 """).getAsJsonObject();
-        assertEquals(org.openhab.core.library.types.OnOffType.ON, WorldState.parse(json).livingZoneManualState());
+        assertEquals(OnOffType.ON, WorldState.parse(json).livingZoneManualState());
         var rooms = json.getAsJsonArray("allRooms");
         rooms.get(0).getAsJsonObject().getAsJsonObject("regulation").addProperty("type", "Schedule");
-        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).livingZoneManualState());
+        assertEquals(UnDefType.UNDEF, WorldState.parse(json).livingZoneManualState());
         rooms.get(1).getAsJsonObject().getAsJsonObject("regulation").addProperty("type", "Schedule");
-        assertEquals(org.openhab.core.library.types.OnOffType.OFF, WorldState.parse(json).livingZoneManualState());
+        assertEquals(OnOffType.OFF, WorldState.parse(json).livingZoneManualState());
         rooms.get(1).getAsJsonObject().getAsJsonObject("regulation").addProperty("type", "Unknown");
-        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).livingZoneManualState());
+        assertEquals(UnDefType.UNDEF, WorldState.parse(json).livingZoneManualState());
         rooms.get(1).getAsJsonObject().remove("regulation");
-        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).livingZoneManualState());
+        assertEquals(UnDefType.UNDEF, WorldState.parse(json).livingZoneManualState());
         rooms.get(0).getAsJsonObject().addProperty("zone", "None");
         rooms.get(1).getAsJsonObject().addProperty("zone", "None");
-        assertEquals(org.openhab.core.types.UnDefType.UNDEF, WorldState.parse(json).livingZoneManualState());
+        assertEquals(UnDefType.UNDEF, WorldState.parse(json).livingZoneManualState());
     }
 
     @Test
@@ -266,9 +282,9 @@ class WorldStateTest {
                 [{"type":"Pause","state":"Inactive"},{"type":"Vacation","state":"Planned",
                 "startTime":"2026-10-20T14:00:00","endTime":"2026-10-22T14:00:00"}]
                 """));
-        var vacation = java.util.Objects.requireNonNull(WorldState.parse(json).vacation());
+        var vacation = Objects.requireNonNull(WorldState.parse(json).vacation());
         assertEquals(ModeState.PLANNED, vacation.state());
-        assertEquals(java.time.Instant.parse("2026-10-20T12:00:00Z"), vacation.start());
+        assertEquals(Instant.parse("2026-10-20T12:00:00Z"), vacation.start());
         var mode = json.getAsJsonArray("modes").get(1).getAsJsonObject();
         mode.addProperty("state", "Unknown");
         assertNull(WorldState.parse(json).vacation());
@@ -278,7 +294,7 @@ class WorldStateTest {
         mode.remove("startTime");
         mode.remove("endTime");
         mode.addProperty("state", "Inactive");
-        vacation = java.util.Objects.requireNonNull(WorldState.parse(json).vacation());
+        vacation = Objects.requireNonNull(WorldState.parse(json).vacation());
         assertNull(vacation.start());
         assertNull(vacation.end());
         json.getAsJsonArray("modes").add(mode.deepCopy());
@@ -294,11 +310,11 @@ class WorldStateTest {
                 [{"type":"Vacation","state":"Planned", "startTime":"2026-10-20T14:00:00",
                 "endTime":"2026-10-22T14:00:00"}]
                 """));
-        var vacation = java.util.Objects.requireNonNull(WorldState.parse(json).vacation());
-        assertEquals(java.time.Instant.parse("2026-10-20T12:00:00Z"), vacation.start());
-        assertEquals(java.time.ZoneOffset.ofHours(2), vacation.localZone());
+        var vacation = Objects.requireNonNull(WorldState.parse(json).vacation());
+        assertEquals(Instant.parse("2026-10-20T12:00:00Z"), vacation.start());
+        assertEquals(ZoneOffset.ofHours(2), vacation.localZone());
         json.getAsJsonObject("systemInfo").addProperty("systemTime", "2026-10-16T12:00:00Z");
-        vacation = java.util.Objects.requireNonNull(WorldState.parse(json).vacation());
+        vacation = Objects.requireNonNull(WorldState.parse(json).vacation());
         assertNull(vacation.localZone());
         assertNull(vacation.start());
         assertNull(vacation.end());
@@ -313,13 +329,13 @@ class WorldStateTest {
                         [{"type":"Vacation","state":"Planned", "startTimeUtc":"2026-10-20T14:00:00Z",
                         "endTimeUtc":"2026-10-22T14:00:00Z", "startTime":"2026-10-20T16:00:00", "endTime":"2026-10-22T16:00:00"}]
                         """));
-        var vacation = java.util.Objects.requireNonNull(WorldState.parse(json).vacation());
-        assertEquals(java.time.Instant.parse("2026-10-20T14:00:00Z"), vacation.start());
+        var vacation = Objects.requireNonNull(WorldState.parse(json).vacation());
+        assertEquals(Instant.parse("2026-10-20T14:00:00Z"), vacation.start());
         var mode = json.getAsJsonArray("modes").get(0).getAsJsonObject();
         mode.addProperty("state", "Active");
         mode.addProperty("startTimeUtc", "0001-01-01T00:00:00Z");
         mode.addProperty("endTimeUtc", "9999-12-31T23:59:59Z");
-        vacation = java.util.Objects.requireNonNull(WorldState.parse(json).vacation());
+        vacation = Objects.requireNonNull(WorldState.parse(json).vacation());
         assertEquals(ModeState.ACTIVE, vacation.state());
         assertNull(vacation.start());
         assertNull(vacation.end());
@@ -330,8 +346,8 @@ class WorldStateTest {
         var json = world();
         assertNull(WorldState.parse(json).systemTime());
         json.getAsJsonObject("systemInfo").addProperty("systemTime", "2026-10-16T14:30:00+02:00");
-        assertEquals(java.time.ZonedDateTime.parse("2026-10-16T14:30:00+02:00"), WorldState.parse(json).systemTime());
-        json.getAsJsonObject("systemInfo").add("systemTime", com.google.gson.JsonNull.INSTANCE);
+        assertEquals(ZonedDateTime.parse("2026-10-16T14:30:00+02:00"), WorldState.parse(json).systemTime());
+        json.getAsJsonObject("systemInfo").add("systemTime", JsonNull.INSTANCE);
         assertNull(WorldState.parse(json).systemTime());
         json.remove("systemInfo");
         assertNull(WorldState.parse(json).systemTime());
@@ -359,13 +375,12 @@ class WorldStateTest {
 
     @Test
     void systemInfoTimestampRoundTripsThroughGson() {
-        var gson = org.openhab.binding.danfosslink.internal.ProtocolJson.GSON;
+        var gson = ProtocolJson.GSON;
         var json = JsonParser.parseString("""
                 {"systemTime":"2026-10-16T14:30:00+02:00","serialNo":"0000521691"}
                 """);
-        var info = java.util.Objects.requireNonNull(
-                gson.fromJson(json, org.openhab.binding.danfosslink.internal.protocol.dto.SystemInfoDTO.class));
-        assertEquals(java.time.ZonedDateTime.parse("2026-10-16T14:30:00+02:00"), info.getSystemTime());
+        var info = Objects.requireNonNull(gson.fromJson(json, SystemInfoDTO.class));
+        assertEquals(ZonedDateTime.parse("2026-10-16T14:30:00+02:00"), info.getSystemTime());
         assertEquals(json, gson.toJsonTree(info));
     }
 
@@ -379,8 +394,7 @@ class WorldStateTest {
                 {"type":"Pause","state":"Active","endTime":"2026-10-17T14:05:00"}]
                 """));
         var state = WorldState.parse(json);
-        assertEquals(java.time.Instant.parse("2026-10-17T12:05:00Z"),
-                java.util.Objects.requireNonNull(state.pause()).end());
+        assertEquals(Instant.parse("2026-10-17T12:05:00Z"), Objects.requireNonNull(state.pause()).end());
         var mode = json.getAsJsonArray("modes").get(1).getAsJsonObject();
         for (String bad : new String[] { "Unknown", "Planned" }) {
             mode.addProperty("state", bad);
@@ -393,10 +407,10 @@ class WorldStateTest {
         json.getAsJsonObject("systemInfo").addProperty("systemTime", "2026-10-17T12:00:00Z");
         mode.addProperty("endTime", "2026-10-17T14:05:00");
         mode.addProperty("endTimeUtc", "2026-10-17T12:05:00Z");
-        assertEquals(java.time.Instant.parse("2026-10-17T12:05:00Z"),
-                java.util.Objects.requireNonNull(WorldState.parse(json).pause()).end());
+        assertEquals(Instant.parse("2026-10-17T12:05:00Z"),
+                Objects.requireNonNull(WorldState.parse(json).pause()).end());
         mode.addProperty("endTimeUtc", "9999-12-31T23:59:59Z");
-        assertNull(java.util.Objects.requireNonNull(WorldState.parse(json).pause()).end());
+        assertNull(Objects.requireNonNull(WorldState.parse(json).pause()).end());
         json.getAsJsonArray("modes").add(mode.deepCopy());
         assertNull(WorldState.parse(json).pause());
         assertFalse(WorldState.parse(json).rooms().isEmpty());
@@ -407,14 +421,14 @@ class WorldStateTest {
         var json = world();
         assertNull(WorldState.parse(json).home());
         json.add("modes", JsonParser.parseString("[{\"type\":\"AtHome\",\"state\":\"Active\",\"rooms\":[0]}]"));
-        assertEquals(ModeState.ACTIVE, java.util.Objects.requireNonNull(WorldState.parse(json).home()).state());
+        assertEquals(ModeState.ACTIVE, Objects.requireNonNull(WorldState.parse(json).home()).state());
         var mode = json.getAsJsonArray("modes").get(0).getAsJsonObject();
         for (String invalid : new String[] { "Planned", "Unknown" }) {
             mode.addProperty("state", invalid);
             assertNull(WorldState.parse(json).home());
         }
         mode.addProperty("state", "Inactive");
-        assertEquals(ModeState.INACTIVE, java.util.Objects.requireNonNull(WorldState.parse(json).home()).state());
+        assertEquals(ModeState.INACTIVE, Objects.requireNonNull(WorldState.parse(json).home()).state());
         json.getAsJsonArray("modes").add(mode.deepCopy());
         assertNull(WorldState.parse(json).home());
         assertFalse(WorldState.parse(json).rooms().isEmpty());
@@ -427,20 +441,20 @@ class WorldStateTest {
                 [{"type":"Vacation","state":"Active","startTimeUtc":null,"endTimeUtc":null,
                 "startTime":"2026-10-20T14:00:00","endTime":"2026-10-22T14:00:00"}]
                 """));
-        var mode = java.util.Objects.requireNonNull(WorldState.parse(json).vacation());
+        var mode = Objects.requireNonNull(WorldState.parse(json).vacation());
         assertNull(mode.start());
         assertNull(mode.end());
         var payload = json.getAsJsonArray("modes").get(0).getAsJsonObject();
         payload.remove("startTimeUtc");
         payload.remove("endTimeUtc");
-        mode = java.util.Objects.requireNonNull(WorldState.parse(json).vacation());
+        mode = Objects.requireNonNull(WorldState.parse(json).vacation());
         assertNull(mode.start());
         assertNull(mode.end());
         json.getAsJsonObject("systemInfo").addProperty("systemTime", "2026-10-16T14:00:00+00:00");
-        mode = java.util.Objects.requireNonNull(WorldState.parse(json).vacation());
-        assertEquals(java.time.ZoneOffset.UTC, mode.localZone());
-        assertEquals(java.time.Instant.parse("2026-10-20T14:00:00Z"), mode.start());
-        assertEquals(java.time.Instant.parse("2026-10-22T14:00:00Z"), mode.end());
+        mode = Objects.requireNonNull(WorldState.parse(json).vacation());
+        assertEquals(ZoneOffset.UTC, mode.localZone());
+        assertEquals(Instant.parse("2026-10-20T14:00:00Z"), mode.start());
+        assertEquals(Instant.parse("2026-10-22T14:00:00Z"), mode.end());
     }
 
     @Test
@@ -456,7 +470,7 @@ class WorldStateTest {
                     [{"type":"Vacation","state":"Inactive"}]
                     """));
             var recovered = WorldState.parse(json);
-            assertEquals(ModeState.INACTIVE, java.util.Objects.requireNonNull(recovered.vacation()).state());
+            assertEquals(ModeState.INACTIVE, Objects.requireNonNull(recovered.vacation()).state());
             assertFalse(recovered.rooms().isEmpty());
         }
     }
@@ -464,7 +478,7 @@ class WorldStateTest {
     @Test
     void nullModesAndUnknownEnumsRemainOptional() throws Exception {
         var json = world();
-        json.add("modes", com.google.gson.JsonNull.INSTANCE);
+        json.add("modes", JsonNull.INSTANCE);
         assertNull(WorldState.parse(json).vacation());
         json.add("modes", JsonParser.parseString("""
                 [{"type":"Vacation","state":"Inactive"},
@@ -472,41 +486,37 @@ class WorldStateTest {
                  {"type":"FutureMode","state":"Active"}]
                 """));
         var state = WorldState.parse(json);
-        assertEquals(ModeState.INACTIVE, java.util.Objects.requireNonNull(state.vacation()).state());
+        assertEquals(ModeState.INACTIVE, Objects.requireNonNull(state.vacation()).state());
         assertNull(state.pause());
         assertFalse(state.rooms().isEmpty());
     }
 
     @Test
     void vacationBoundariesUseDateSpecificOffsetsAndPreserveClockSkew() throws Exception {
-        var zone = java.time.ZoneId.of("Europe/Copenhagen");
+        var zone = ZoneId.of("Europe/Copenhagen");
         String[][] periods = { { "2026-10-22T12:00:00Z", "2026-12-23T08:00:00", "2026-12-24T16:00:00" },
                 { "2026-10-22T12:00:00Z", "2026-10-23T08:00:00", "2026-12-24T16:00:00" },
                 { "2026-03-26T12:00:00Z", "2026-03-27T08:00:00", "2026-03-30T16:00:00" } };
         for (var period : periods) {
             for (long skew : new long[] { -1492, 0, 1492 }) {
-                var now = java.time.Instant.parse(period[0]);
-                var start = java.time.LocalDateTime.parse(period[1]);
-                var end = java.time.LocalDateTime.parse(period[2]);
+                var now = Instant.parse(period[0]);
+                var start = LocalDateTime.parse(period[1]);
+                var end = LocalDateTime.parse(period[2]);
                 var controllerNow = now.plusSeconds(skew).atZone(zone);
-                var time = org.openhab.binding.danfosslink.internal.protocol.ControllerTime.observed(controllerNow,
-                        now);
-                var request = new org.openhab.binding.danfosslink.internal.protocol.dto.ModeRequestDTO(
-                        org.openhab.binding.danfosslink.internal.protocol.dto.ModeType.VACATION, ModeState.ACTIVE);
+                var time = ControllerTime.observed(controllerNow, now);
+                var request = new ModeRequestDTO(ModeType.VACATION, ModeState.ACTIVE);
                 request.startTime = time.toControllerLocal(start.atZone(zone).toInstant(), zone);
                 request.endTime = time.toControllerLocal(end.atZone(zone).toInstant(), zone);
                 var body = CloudClient.modeContent(request);
-                assertEquals(start.plusSeconds(skew),
-                        java.time.LocalDateTime.parse(body.get("startTime").getAsString()));
-                assertEquals(end.plusSeconds(skew), java.time.LocalDateTime.parse(body.get("endTime").getAsString()));
+                assertEquals(start.plusSeconds(skew), LocalDateTime.parse(body.get("startTime").getAsString()));
+                assertEquals(end.plusSeconds(skew), LocalDateTime.parse(body.get("endTime").getAsString()));
                 var json = world();
                 json.getAsJsonObject("systemInfo").addProperty("systemTime",
                         controllerNow.toOffsetDateTime().toString());
-                var modes = new com.google.gson.JsonArray();
+                var modes = new JsonArray();
                 modes.add(body);
                 json.add("modes", modes);
-                var reported = java.util.Objects
-                        .requireNonNull(time.toOpenHab(WorldState.parse(json, zone).vacation()));
+                var reported = Objects.requireNonNull(time.toOpenHab(WorldState.parse(json, zone).vacation()));
                 assertEquals(start.atZone(zone).toInstant(), reported.start());
                 assertEquals(end.atZone(zone).toInstant(), reported.end());
                 assertEquals(zone, reported.localZone());
@@ -516,18 +526,17 @@ class WorldStateTest {
 
     @Test
     void modeDtoRetainsLocalAndUtcFieldsAndSentinelsWithoutConversion() {
-        var gson = org.openhab.binding.danfosslink.internal.ProtocolJson.GSON;
+        var gson = ProtocolJson.GSON;
         var json = JsonParser.parseString("""
                 {"type":"Vacation","state":"Planned",
                 "startTime":"2026-12-23T08:24:52","endTime":"9999-12-31T23:59:59",
                 "startTimeUtc":"2026-12-23T07:24:52Z","endTimeUtc":"0001-01-01T00:00:00Z"}
                 """);
-        var mode = java.util.Objects.requireNonNull(
-                gson.fromJson(json, org.openhab.binding.danfosslink.internal.protocol.dto.ModeDTO.class));
-        assertEquals(java.time.LocalDateTime.parse("2026-12-23T08:24:52"), mode.startTime());
-        assertEquals(java.time.LocalDateTime.parse("9999-12-31T23:59:59"), mode.endTime());
-        assertEquals(java.time.Instant.parse("2026-12-23T07:24:52Z"), mode.startTimeUtc());
-        assertEquals(java.time.Instant.parse("0001-01-01T00:00:00Z"), mode.endTimeUtc());
+        var mode = Objects.requireNonNull(gson.fromJson(json, ModeDTO.class));
+        assertEquals(LocalDateTime.parse("2026-12-23T08:24:52"), mode.startTime());
+        assertEquals(LocalDateTime.parse("9999-12-31T23:59:59"), mode.endTime());
+        assertEquals(Instant.parse("2026-12-23T07:24:52Z"), mode.startTimeUtc());
+        assertEquals(Instant.parse("0001-01-01T00:00:00Z"), mode.endTimeUtc());
         assertEquals(json, gson.toJsonTree(mode));
     }
 
@@ -539,15 +548,14 @@ class WorldStateTest {
                 [{"endTime":"2026-12-24T16:25:14","startTime":"2026-12-24T08:25:14",
                   "state":"Planned","type":"Vacation"}]
                 """));
-        var vacation = java.util.Objects
-                .requireNonNull(WorldState.parse(json, java.time.ZoneId.of("Europe/Copenhagen")).vacation());
+        var vacation = Objects.requireNonNull(WorldState.parse(json, ZoneId.of("Europe/Copenhagen")).vacation());
         assertEquals(ModeState.PLANNED, vacation.state());
-        assertEquals(java.time.Instant.parse("2026-12-24T07:25:14Z"), vacation.start());
-        assertEquals(java.time.Instant.parse("2026-12-24T15:25:14Z"), vacation.end());
+        assertEquals(Instant.parse("2026-12-24T07:25:14Z"), vacation.start());
+        assertEquals(Instant.parse("2026-12-24T15:25:14Z"), vacation.end());
         json.add("modes", JsonParser.parseString("""
                 [{"state":"Inactive","type":"Vacation"}]
                 """));
-        vacation = java.util.Objects.requireNonNull(WorldState.parse(json).vacation());
+        vacation = Objects.requireNonNull(WorldState.parse(json).vacation());
         assertEquals(ModeState.INACTIVE, vacation.state());
         assertNull(vacation.start());
         assertNull(vacation.end());
@@ -558,14 +566,13 @@ class WorldStateTest {
         for (String suffix : new String[] { "Z", "+00:00", "+01:00", "-05:00" }) {
             var json = new JsonObject();
             json.addProperty("systemTime", "2026-10-29T19:01:31" + suffix);
-            var info = java.util.Objects.requireNonNull(ProtocolJson.GSON.fromJson(json,
-                    org.openhab.binding.danfosslink.internal.protocol.dto.SystemInfoDTO.class));
+            var info = Objects.requireNonNull(ProtocolJson.GSON.fromJson(json, SystemInfoDTO.class));
             assertEquals(json, ProtocolJson.GSON.toJsonTree(info));
             assertNotNull(info.getSystemTime());
             if ("Z".equals(suffix)) {
                 assertNull(info.getLocalTimeOffset());
             } else {
-                assertEquals(java.time.ZoneOffset.of(suffix), info.getLocalTimeOffset());
+                assertEquals(ZoneOffset.of(suffix), info.getLocalTimeOffset());
             }
         }
     }
@@ -577,6 +584,6 @@ class WorldStateTest {
                 {"monday":[{"state":"FutureState","startTimeFromMidnight":"unknown"}]}
                 """));
         assertEquals(new BigDecimal("20.5"),
-                java.util.Objects.requireNonNull(WorldState.parse(json).rooms().get(0)).temperature());
+                Objects.requireNonNull(WorldState.parse(json).rooms().get(0)).temperature());
     }
 }

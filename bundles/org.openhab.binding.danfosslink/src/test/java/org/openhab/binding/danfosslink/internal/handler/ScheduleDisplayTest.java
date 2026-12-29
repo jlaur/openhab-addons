@@ -17,6 +17,7 @@ import static org.junit.jupiter.api.Assertions.*;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.ArrayList;
+import java.util.List;
 import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -94,7 +95,7 @@ class ScheduleDisplayTest {
         var readback = Objects.requireNonNull(display.request(2, true, now));
         assertTrue(states.isEmpty(), "Starting a refresh must not publish UNDEF");
         readback.complete().accept(updated);
-        assertEquals(java.util.List.of(updated), states);
+        assertEquals(List.of(updated), states);
         states.clear();
         display.invalidate();
         var failure = Objects.requireNonNull(display.request(2, true, now));
@@ -121,7 +122,7 @@ class ScheduleDisplayTest {
         states.clear();
         display.invalidate();
         assertNotNull(display.request(3, true, now));
-        assertEquals(java.util.List.of(UnDefType.UNDEF), states);
+        assertEquals(List.of(UnDefType.UNDEF), states);
         states.clear();
         assertNull(display.request(null, true, now));
         assertFalse(states.isEmpty());

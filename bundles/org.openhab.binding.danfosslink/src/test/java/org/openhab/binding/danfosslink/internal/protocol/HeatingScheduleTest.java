@@ -15,12 +15,14 @@ package org.openhab.binding.danfosslink.internal.protocol;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.openhab.binding.danfosslink.internal.ProtocolJson.GSON;
 
+import java.nio.charset.StandardCharsets;
 import java.time.LocalTime;
 import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.openhab.binding.danfosslink.internal.protocol.dto.SchedulePeriodDTO;
+import org.openhab.binding.danfosslink.internal.protocol.dto.ScheduleState;
 import org.openhab.binding.danfosslink.internal.protocol.dto.WeeklyScheduleDTO;
 
 import com.google.gson.JsonParseException;
@@ -55,7 +57,7 @@ class HeatingScheduleTest {
     void liveRoomAndLivingZoneSchedulesRoundTrip() throws Exception {
         for (String name : new String[] { "room", "living-zone" }) {
             try (var stream = Objects.requireNonNull(getClass().getResourceAsStream("/schedules/" + name + ".json"))) {
-                String json = new String(stream.readAllBytes(), java.nio.charset.StandardCharsets.UTF_8);
+                String json = new String(stream.readAllBytes(), StandardCharsets.UTF_8);
                 assertEquals(JsonParser.parseString(json), GSON.toJsonTree(HeatingSchedule.parse(json)));
                 assertEquals(JsonParser.parseString(json),
                         JsonParser.parseString(HeatingSchedule.display(schedule(json))));
@@ -72,8 +74,7 @@ class HeatingScheduleTest {
         }
         var day = Objects.requireNonNull(HeatingSchedule.parse("{\"monday\":[]}").monday);
         assertEquals(1, day.size());
-        assertEquals(org.openhab.binding.danfosslink.internal.protocol.dto.ScheduleState.AWAY,
-                Objects.requireNonNull(day.getFirst()).state);
+        assertEquals(ScheduleState.AWAY, Objects.requireNonNull(day.getFirst()).state);
     }
 
     @Test

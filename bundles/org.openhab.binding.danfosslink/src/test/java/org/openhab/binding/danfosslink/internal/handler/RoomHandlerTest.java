@@ -27,10 +27,12 @@ import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.OnOffType;
 import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.unit.SIUnits;
+import org.openhab.core.thing.Bridge;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.ThingStatus;
 import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
+import org.openhab.core.thing.ThingUID;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.ThingBuilder;
 import org.openhab.core.types.UnDefType;
@@ -141,10 +143,10 @@ class RoomHandlerTest {
 
     @Test
     void homeSelectionUsesConfiguredRoomAndPublishesSharedZoneState() throws Exception {
-        var bridgeUID = new org.openhab.core.thing.ThingUID(THING_TYPE_CONTROLLER, "home-test");
+        var bridgeUID = new ThingUID(THING_TYPE_CONTROLLER, "home-test");
         var thing = ThingBuilder.create(THING_TYPE_ROOM, "home-test").withBridge(bridgeUID)
                 .withConfiguration(new Configuration(Map.of(PARAMETER_ROOM_ID, BigDecimal.valueOf(7)))).build();
-        var bridge = mock(org.openhab.core.thing.Bridge.class);
+        var bridge = mock(Bridge.class);
         var controller = mock(ControllerHandler.class);
         when(bridge.getHandler()).thenReturn(controller);
         when(bridge.getStatusInfo()).thenReturn(new ThingStatusInfo(ThingStatus.ONLINE, ThingStatusDetail.NONE, null));

@@ -23,12 +23,14 @@ import java.security.MessageDigest;
 import java.util.ArrayDeque;
 import java.util.Arrays;
 import java.util.HexFormat;
+import java.util.Objects;
 
 import javax.crypto.Cipher;
 import javax.crypto.spec.IvParameterSpec;
 import javax.crypto.spec.SecretKeySpec;
 
 import org.bouncycastle.asn1.teletrust.TeleTrusTNamedCurves;
+import org.bouncycastle.asn1.x9.X9ECParameters;
 import org.bouncycastle.math.ec.ECPoint;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -38,6 +40,8 @@ import org.openhab.binding.danfosslink.internal.protocol.Identity;
 import org.openhab.binding.danfosslink.internal.protocol.Pairing;
 import org.openhab.binding.danfosslink.internal.protocol.Wire;
 import org.openhab.binding.danfosslink.internal.protocol.dto.JsonWebResponseDTO;
+
+import com.google.gson.JsonParser;
 
 /**
  * Protocol boundaries and PACE exchange with an independently implemented
@@ -114,7 +118,7 @@ class ProtocolTest {
         String prefix = "{\"id\":1,\"data\":{\"type\":\"JsonWebResponse\",\"data\":{\"status\":200";
         for (String content : new String[] { "{}", "[]", "\"text\"", "42", "true", "null" }) {
             var response = (prefix + ",\"content\":" + content + "}}}").getBytes(StandardCharsets.UTF_8);
-            assertEquals(com.google.gson.JsonParser.parseString(content), CloudClient.response(response, 1));
+            assertEquals(JsonParser.parseString(content), CloudClient.response(response, 1));
         }
         assertThrows(MalformedResponseException.class,
                 () -> CloudClient.response((prefix + "}}}").getBytes(StandardCharsets.UTF_8), 1));
@@ -156,7 +160,7 @@ class ProtocolTest {
 
     private static final class PaceServer implements Pairing.Exchange {
         private final ArrayDeque<byte[]> replies = new ArrayDeque<>();
-        private final org.bouncycastle.asn1.x9.X9ECParameters curve = TeleTrusTNamedCurves.getByName("brainpoolP320r1");
+        private final X9ECParameters curve = TeleTrusTNamedCurves.getByName("brainpoolP320r1");
         private ECPoint generator = curve.getG();
         private ECPoint own = curve.getG();
         private byte[] expectedProof = new byte[0];
@@ -215,38 +219,36 @@ class ProtocolTest {
 
     @Test
     void rejectionDiagnosticsIncludeErrorsButExcludeUnrelatedResponseData() {
-        var response = com.google.gson.JsonParser.parseString("""
+        var response = JsonParser.parseString("""
                 {"statusDescription":"Bad Request","headers":["Authorization: secret"],
                 "content":{"message":"Invalid room zone","privateKey":"secret", "allRooms":[{"name":"Private"}]}}
                 """).getAsJsonObject();
-        String details = CloudClient.errorDetails(
-                java.util.Objects.requireNonNull(ProtocolJson.GSON.fromJson(response, JsonWebResponseDTO.class)));
-        var parsed = com.google.gson.JsonParser.parseString(details).getAsJsonObject();
+        String details = CloudClient
+                .errorDetails(Objects.requireNonNull(ProtocolJson.GSON.fromJson(response, JsonWebResponseDTO.class)));
+        var parsed = JsonParser.parseString(details).getAsJsonObject();
         assertEquals("Invalid room zone", parsed.get("message").getAsString());
         assertFalse(details.contains("secret"));
         assertFalse(details.contains("Private"));
-        response.add("content", com.google.gson.JsonParser.parseString("""
+        response.add("content", JsonParser.parseString("""
                 {"errorMessages":["Invalid room zone", null], "allRooms":[]}
                 """));
-        details = CloudClient.errorDetails(
-                java.util.Objects.requireNonNull(ProtocolJson.GSON.fromJson(response, JsonWebResponseDTO.class)));
+        details = CloudClient
+                .errorDetails(Objects.requireNonNull(ProtocolJson.GSON.fromJson(response, JsonWebResponseDTO.class)));
         assertTrue(details.contains("\"errorMessages\":[\"Invalid room zone\"]"));
         assertFalse(details.contains("secret"));
         assertFalse(details.contains("allRooms"));
         response.addProperty("content", "Bad request\nDetails");
         assertTrue(CloudClient
-                .errorDetails(java.util.Objects
-                        .requireNonNull(ProtocolJson.GSON.fromJson(response, JsonWebResponseDTO.class)))
+                .errorDetails(Objects.requireNonNull(ProtocolJson.GSON.fromJson(response, JsonWebResponseDTO.class)))
                 .contains("Bad request\\nDetails"));
         assertFalse(CloudClient
-                .errorDetails(java.util.Objects
-                        .requireNonNull(ProtocolJson.GSON.fromJson(response, JsonWebResponseDTO.class)))
+                .errorDetails(Objects.requireNonNull(ProtocolJson.GSON.fromJson(response, JsonWebResponseDTO.class)))
                 .contains("\n"));
         response.addProperty("content", "x".repeat(20000));
         assertEquals(2048 + " [truncated]".length(),
                 CloudClient
-                        .errorDetails(java.util.Objects
-                                .requireNonNull(ProtocolJson.GSON.fromJson(response, JsonWebResponseDTO.class)))
+                        .errorDetails(
+                                Objects.requireNonNull(ProtocolJson.GSON.fromJson(response, JsonWebResponseDTO.class)))
                         .length());
     }
 
@@ -255,7 +257,7 @@ class ProtocolTest {
         for (String content : new String[] { "null", "[]", "{\"errorMessages\":{}}",
                 "{\"errorMessages\":[\"Invalid\",{}]}", "{\"message\":{\"privateKey\":\"secret\"}}" }) {
             String json = "{\"statusDescription\":\"Bad Request\",\"status\":400,\"content\":" + content + "}";
-            var response = java.util.Objects.requireNonNull(ProtocolJson.GSON.fromJson(json, JsonWebResponseDTO.class));
+            var response = Objects.requireNonNull(ProtocolJson.GSON.fromJson(json, JsonWebResponseDTO.class));
             assertEquals("{\"statusDescription\":\"Bad Request\"}", CloudClient.errorDetails(response));
             String envelope = "{\"id\":1,\"data\":{\"type\":\"JsonWebResponse\",\"data\":" + json + "}}";
             assertThrows(ControllerResponseException.class,
@@ -269,8 +271,8 @@ class ProtocolTest {
                 {"content":{"error":"Invalid","errorCode":42,"message":"Message","detail":"Detail","title":"Title",
                 "errorMessages":["1","2","3","4","5","6","7","8","9"]}}
                 """;
-        var response = java.util.Objects.requireNonNull(ProtocolJson.GSON.fromJson(json, JsonWebResponseDTO.class));
-        var details = com.google.gson.JsonParser.parseString(CloudClient.errorDetails(response)).getAsJsonObject();
+        var response = Objects.requireNonNull(ProtocolJson.GSON.fromJson(json, JsonWebResponseDTO.class));
+        var details = JsonParser.parseString(CloudClient.errorDetails(response)).getAsJsonObject();
         assertEquals("42", details.get("errorCode").getAsString());
         assertEquals("Invalid", details.get("error").getAsString());
         assertEquals("Message", details.get("message").getAsString());

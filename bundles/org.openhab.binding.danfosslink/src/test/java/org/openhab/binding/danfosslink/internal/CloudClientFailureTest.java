@@ -27,6 +27,7 @@ import org.bouncycastle.cert.X509CertificateHolder;
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.Timeout;
+import org.mockito.stubbing.Answer;
 import org.openhab.binding.danfosslink.internal.protocol.Grid;
 import org.openhab.binding.danfosslink.internal.protocol.Identity;
 import org.openhab.binding.danfosslink.internal.protocol.Operation;
@@ -61,7 +62,7 @@ class CloudClientFailureTest {
                 throw cause;
             }).when(grid).maintain();
             when(grid.call(any())).thenReturn(peer);
-            org.mockito.stubbing.Answer<Object> fail = call -> {
+            Answer<Object> fail = call -> {
                 entered.countDown();
                 assertTrue(closed.await(10, TimeUnit.SECONDS));
                 throw secondary;

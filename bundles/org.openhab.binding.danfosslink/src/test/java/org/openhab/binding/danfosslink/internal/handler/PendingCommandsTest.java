@@ -33,6 +33,8 @@ import org.openhab.core.library.types.DateTimeType;
 import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
 
+import com.google.gson.JsonParser;
+
 /**
  * Pending-command replacement, cancellation, batch ordering, and isolation from subsequent commands.
  *
@@ -41,10 +43,9 @@ import org.openhab.core.library.types.OnOffType;
 @NonNullByDefault
 class PendingCommandsTest {
     private static WorldState scheduleWorld(String membership) throws Exception {
-        return WorldState.parse(com.google.gson.JsonParser
-                .parseString("{\"allRooms\":[{\"id\":1,\"zone\":\"None\"},{\"id\":2,\"zone\":\"" + membership
-                        + "\"},{\"id\":3,\"zone\":\"Living\"}]}")
-                .getAsJsonObject());
+        return WorldState
+                .parse(JsonParser.parseString("{\"allRooms\":[{\"id\":1,\"zone\":\"None\"},{\"id\":2,\"zone\":\""
+                        + membership + "\"},{\"id\":3,\"zone\":\"Living\"}]}").getAsJsonObject());
     }
 
     @Test

@@ -16,10 +16,14 @@ import static org.junit.jupiter.api.Assertions.*;
 import static org.mockito.Mockito.*;
 import static org.openhab.binding.danfosslink.internal.DanfossLinkBindingConstants.*;
 
+import java.io.EOFException;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.time.Clock;
 import java.time.Instant;
+import java.time.ZoneId;
 import java.time.ZoneOffset;
+import java.time.ZonedDateTime;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -53,9 +57,13 @@ import org.openhab.binding.danfosslink.internal.protocol.dto.ModeState;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeType;
 import org.openhab.binding.danfosslink.internal.protocol.dto.RoomDetailsDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.WeeklyScheduleDTO;
+import org.openhab.core.config.core.Configuration;
 import org.openhab.core.library.types.DateTimeType;
+import org.openhab.core.library.types.DecimalType;
 import org.openhab.core.library.types.OnOffType;
+import org.openhab.core.library.types.QuantityType;
 import org.openhab.core.library.types.StringType;
+import org.openhab.core.library.unit.SIUnits;
 import org.openhab.core.thing.ChannelUID;
 import org.openhab.core.thing.Thing;
 import org.openhab.core.thing.ThingStatus;
@@ -63,8 +71,11 @@ import org.openhab.core.thing.ThingStatusDetail;
 import org.openhab.core.thing.ThingStatusInfo;
 import org.openhab.core.thing.binding.ThingHandlerCallback;
 import org.openhab.core.thing.binding.builder.BridgeBuilder;
+import org.openhab.core.types.RefreshType;
 import org.openhab.core.types.State;
 import org.openhab.core.types.UnDefType;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 import com.google.gson.JsonParser;
 
@@ -113,12 +124,11 @@ class ControllerHandlerTest {
             long deadline = System.nanoTime() + TimeUnit.SECONDS.toNanos(10);
             while (!finished.await(100, TimeUnit.MILLISECONDS) && System.nanoTime() < deadline) {
                 // A refresh during an active operation is ignored; retry after it completes.
-                handler.handleCommand(channel, org.openhab.core.types.RefreshType.REFRESH);
+                handler.handleCommand(channel, RefreshType.REFRESH);
             }
             assertEquals(0, finished.getCount());
             var order = inOrder(callback);
-            var temperature = new org.openhab.core.library.types.QuantityType<>(new java.math.BigDecimal("-4.5"),
-                    org.openhab.core.library.unit.SIUnits.CELSIUS);
+            var temperature = new QuantityType<>(new BigDecimal("-4.5"), SIUnits.CELSIUS);
             order.verify(callback).stateUpdated(channel, temperature);
             order.verify(callback).stateUpdated(channel, temperature);
             verify(callback, never()).stateUpdated(channel, UnDefType.UNDEF);
@@ -142,7 +152,7 @@ class ControllerHandlerTest {
         var closed = new CountDownLatch(1);
         var online = new CountDownLatch(1);
         var state = new WorldState(Map.of(), null, "serial", "firmware", "Danfoss",
-                java.time.ZonedDateTime.parse("2026-10-16T14:30:00+02:00"), null, null, null, null, null, null, null);
+                ZonedDateTime.parse("2026-10-16T14:30:00+02:00"), null, null, null, null, null, null, null);
         when(session.world(any())).thenAnswer(call -> {
             entered.countDown();
             assertTrue(release.await(10, TimeUnit.SECONDS));
@@ -189,8 +199,7 @@ class ControllerHandlerTest {
     @Test
     void connectionFailuresPublishSpecificStatusAndRecover() throws Exception {
         for (IOException failure : new IOException[] { new ControllerUnavailableException(), new CloudServerException(),
-                new ControllerConnectionTimeoutException(),
-                new RelayConnectionClosedException(new java.io.EOFException()),
+                new ControllerConnectionTimeoutException(), new RelayConnectionClosedException(new EOFException()),
                 new MalformedResponseException("Missing room list"), new ControllerResponseException(400),
                 new IOException("Connection failed") }) {
             var bridge = BridgeBuilder.create(THING_TYPE_CONTROLLER, "failure").build();
@@ -303,8 +312,7 @@ class ControllerHandlerTest {
                 verify(callback).stateUpdated(new ChannelUID(bridge.getUID(), CHANNEL_ALARM),
                         unknown ? UnDefType.UNDEF : "[]".equals(alarms) ? OnOffType.OFF : OnOffType.ON);
                 verify(callback).stateUpdated(new ChannelUID(bridge.getUID(), CHANNEL_ALARM_COUNT),
-                        unknown ? UnDefType.UNDEF
-                                : new org.openhab.core.library.types.DecimalType("[]".equals(alarms) ? 0 : 1));
+                        unknown ? UnDefType.UNDEF : new DecimalType("[]".equals(alarms) ? 0 : 1));
                 verify(callback).stateUpdated(new ChannelUID(bridge.getUID(), CHANNEL_ALARMS),
                         unknown ? UnDefType.UNDEF : new StringType(alarms));
             }
@@ -675,7 +683,7 @@ class ControllerHandlerTest {
         var session = mock(CloudClient.Session.class);
         when(client.open(any())).thenReturn(session);
         var now = Instant.parse("2026-10-17T12:00:00Z");
-        var offset = java.time.ZoneOffset.ofHours(2);
+        var offset = ZoneOffset.ofHours(2);
         var controllerNow = now.minusSeconds(1500).atZone(offset);
         var start = now.plusSeconds(86400);
         var end = start.plusSeconds(86400);
@@ -693,7 +701,7 @@ class ControllerHandlerTest {
             return null;
         }).when(session).vacation(any());
         var handler = new ControllerHandler(bridge, store, mock(DanfossLinkStateDescriptionProvider.class),
-                Clock.fixed(now, ZoneOffset.UTC), () -> java.time.ZoneId.of("Europe/Copenhagen")) {
+                Clock.fixed(now, ZoneOffset.UTC), () -> ZoneId.of("Europe/Copenhagen")) {
             @Override
             CloudClient connect(Identity credentials, Operation operation) {
                 return client;
@@ -728,7 +736,7 @@ class ControllerHandlerTest {
                     Objects.requireNonNull(bodies.getAllValues().get(1).startTime).toInstant(offset));
             assertEquals(laterEnd.minusSeconds(1500),
                     Objects.requireNonNull(bodies.getAllValues().get(1).endTime).toInstant(offset));
-            verify(session, times(4)).world(eq(java.time.ZoneId.of("Europe/Copenhagen")));
+            verify(session, times(4)).world(eq(ZoneId.of("Europe/Copenhagen")));
             verify(callback, atLeastOnce()).stateUpdated(new ChannelUID(bridge.getUID(), CHANNEL_VACATION_END),
                     new DateTimeType(laterEnd));
         } finally {
@@ -750,9 +758,9 @@ class ControllerHandlerTest {
             var time = now.plusSeconds(seconds).atZone(ZoneOffset.ofHours(2));
             when(session.world(any())).thenReturn(
                     new WorldState(Map.of(), null, null, null, null, time, null, null, null, null, null, null, null));
-            var logger = mock(org.slf4j.Logger.class);
-            try (var factory = mockStatic(org.slf4j.LoggerFactory.class, CALLS_REAL_METHODS)) {
-                factory.when(() -> org.slf4j.LoggerFactory.getLogger(ControllerHandler.class)).thenReturn(logger);
+            var logger = mock(Logger.class);
+            try (var factory = mockStatic(LoggerFactory.class, CALLS_REAL_METHODS)) {
+                factory.when(() -> LoggerFactory.getLogger(ControllerHandler.class)).thenReturn(logger);
                 var handler = new ControllerHandler(bridge, store, mock(DanfossLinkStateDescriptionProvider.class),
                         Clock.fixed(now, ZoneOffset.UTC)) {
                     @Override
@@ -826,7 +834,7 @@ class ControllerHandlerTest {
                 return null;
             }).when(session).pause(any());
             var handler = new ControllerHandler(bridge, store, mock(DanfossLinkStateDescriptionProvider.class),
-                    java.time.Clock.fixed(now, java.time.ZoneOffset.UTC)) {
+                    Clock.fixed(now, ZoneOffset.UTC)) {
                 @Override
                 CloudClient connect(Identity credentials, Operation operation) {
                     return client;
@@ -863,8 +871,8 @@ class ControllerHandlerTest {
                 assertTrue(finished.await(10, TimeUnit.SECONDS));
                 var bodies = ArgumentCaptor.forClass(ModeRequestDTO.class);
                 verify(session, times(2)).pause(bodies.capture());
-                assertEquals(now.minusSeconds(300), Objects.requireNonNull(bodies.getAllValues().get(0).endTime)
-                        .toInstant(java.time.ZoneOffset.UTC));
+                assertEquals(now.minusSeconds(300),
+                        Objects.requireNonNull(bodies.getAllValues().get(0).endTime).toInstant(ZoneOffset.UTC));
                 assertEquals(ModeState.INACTIVE, bodies.getAllValues().get(1).state);
                 verify(callback, never()).stateUpdated(until, new DateTimeType(now.plusSeconds(300)));
                 if (failure == 0) {
@@ -907,7 +915,7 @@ class ControllerHandlerTest {
                     if (failure == 400) {
                         throw new ControllerResponseException(400);
                     } else if (failure == -1) {
-                        throw new java.io.IOException("Connection closed");
+                        throw new IOException("Connection closed");
                     }
                 }
                 ModeRequestDTO body = call.getArgument(0);
@@ -978,7 +986,7 @@ class ControllerHandlerTest {
     @Test
     void configuredTimeZoneOverridesDefaultAndInvalidConfigurationCanRecover() throws Exception {
         for (String configured : new String[] { "", "   ", "Europe/Copenhagen" }) {
-            var configuration = new org.openhab.core.config.core.Configuration(Map.of("timeZone", "Invalid/Zone"));
+            var configuration = new Configuration(Map.of("timeZone", "Invalid/Zone"));
             var bridge = BridgeBuilder.create(THING_TYPE_CONTROLLER, "zone-test").withConfiguration(configuration)
                     .build();
             var identity = Identity.generate();
@@ -990,9 +998,9 @@ class ControllerHandlerTest {
             when(session.world(any())).thenReturn(
                     new WorldState(Map.of(), null, null, null, null, null, null, null, null, null, null, null, null));
             var handler = new ControllerHandler(bridge, store, mock(DanfossLinkStateDescriptionProvider.class),
-                    () -> java.time.ZoneId.of("Europe/London")) {
+                    () -> ZoneId.of("Europe/London")) {
                 void configureTimeZone(String zone) {
-                    updateConfiguration(new org.openhab.core.config.core.Configuration(Map.of("timeZone", zone)));
+                    updateConfiguration(new Configuration(Map.of("timeZone", zone)));
                 }
 
                 @Override
@@ -1021,7 +1029,7 @@ class ControllerHandlerTest {
                 }).when(callback).statusUpdated(eq(bridge), any());
                 handler.initialize();
                 assertTrue(online.await(10, TimeUnit.SECONDS));
-                var expected = java.time.ZoneId.of(configured.isBlank() ? "Europe/London" : configured);
+                var expected = ZoneId.of(configured.isBlank() ? "Europe/London" : configured);
                 verify(session).world(eq(expected));
             } finally {
                 handler.dispose();
@@ -1062,7 +1070,7 @@ class ControllerHandlerTest {
             if (status.getStatus() == ThingStatus.ONLINE) {
                 if (queued.compareAndSet(false, true)) {
                     handler.handleCommand(new ChannelUID(bridge.getUID(), CHANNEL_VACATION_TEMPERATURE),
-                            new org.openhab.core.library.types.DecimalType(16));
+                            new DecimalType(16));
                 } else {
                     finished.countDown();
                 }
@@ -1079,12 +1087,11 @@ class ControllerHandlerTest {
             assertEquals(JsonParser.parseString("{\"vacationTemperature\":{\"setpoint\":16}}"),
                     patch.getValue().body());
             verify(callback).stateUpdated(new ChannelUID(bridge.getUID(), CHANNEL_VACATION_TEMPERATURE),
-                    new org.openhab.core.library.types.QuantityType<>("16 °C"));
+                    new QuantityType<>("16 °C"));
             verify(session, never()).vacation(any());
             verify(descriptions, atLeastOnce()).update(
-                    eq(new ChannelUID(bridge.getUID(), CHANNEL_VACATION_TEMPERATURE)),
-                    eq(new java.math.BigDecimal("5")), eq(new java.math.BigDecimal("35")),
-                    eq(org.openhab.core.library.unit.SIUnits.CELSIUS));
+                    eq(new ChannelUID(bridge.getUID(), CHANNEL_VACATION_TEMPERATURE)), eq(new BigDecimal("5")),
+                    eq(new BigDecimal("35")), eq(SIUnits.CELSIUS));
         } finally {
             handler.dispose();
         }
@@ -1119,11 +1126,11 @@ class ControllerHandlerTest {
             ThingStatusInfo status = call.getArgument(1);
             if (status.getStatus() == ThingStatus.ONLINE) {
                 if (queued.compareAndSet(false, true)) {
-                    handler.roomCommand(1, CHANNEL_SETPOINT, new org.openhab.core.library.types.DecimalType(20));
+                    handler.roomCommand(1, CHANNEL_SETPOINT, new DecimalType(20));
                     handler.handleCommand(new ChannelUID(bridge.getUID(), CHANNEL_HOME), OnOffType.OFF);
                     handler.handleCommand(new ChannelUID(bridge.getUID(), CHANNEL_PAUSE), OnOffType.OFF);
                     handler.handleCommand(new ChannelUID(bridge.getUID(), CHANNEL_VACATION), OnOffType.OFF);
-                    handler.roomCommand(1, CHANNEL_HOME_SETPOINT, new org.openhab.core.library.types.DecimalType(21));
+                    handler.roomCommand(1, CHANNEL_HOME_SETPOINT, new DecimalType(21));
                 } else {
                     finished.countDown();
                 }

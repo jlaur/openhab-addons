@@ -14,16 +14,20 @@ package org.openhab.binding.danfosslink.internal;
 
 import static org.junit.jupiter.api.Assertions.*;
 
+import java.time.Instant;
 import java.time.LocalDateTime;
 import java.time.ZoneOffset;
+import java.util.Map;
 import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
+import org.openhab.binding.danfosslink.internal.protocol.ControllerTime;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeRequestDTO;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeState;
 import org.openhab.binding.danfosslink.internal.protocol.dto.ModeType;
 
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParser;
 
 /**
@@ -56,22 +60,20 @@ class CloudClientModeTest {
 
     @Test
     void requestPreparationRejectsSentinelDeadlines() {
-        var time = org.openhab.binding.danfosslink.internal.protocol.ControllerTime.UNADJUSTED;
+        var time = ControllerTime.UNADJUSTED;
         for (String value : new String[] { "1969-12-31T12:00:00Z", "2100-01-01T12:00:00Z" }) {
             assertThrows(IllegalArgumentException.class,
-                    () -> time.toControllerLocal(java.time.Instant.parse(value), ZoneOffset.UTC));
+                    () -> time.toControllerLocal(Instant.parse(value), ZoneOffset.UTC));
         }
     }
 
     @Test
     void modeEnumsPreserveWireValuesInBothDirections() {
-        var gson = org.openhab.binding.danfosslink.internal.ProtocolJson.GSON;
-        var types = java.util.Map.of(ModeType.AT_HOME, "AtHome", ModeType.PAUSE, "Pause", ModeType.VACATION,
-                "Vacation");
-        var states = java.util.Map.of(ModeState.INACTIVE, "Inactive", ModeState.PLANNED, "Planned", ModeState.ACTIVE,
-                "Active");
+        var gson = ProtocolJson.GSON;
+        var types = Map.of(ModeType.AT_HOME, "AtHome", ModeType.PAUSE, "Pause", ModeType.VACATION, "Vacation");
+        var states = Map.of(ModeState.INACTIVE, "Inactive", ModeState.PLANNED, "Planned", ModeState.ACTIVE, "Active");
         types.forEach((type, typeValue) -> states.forEach((state, stateValue) -> {
-            var json = new com.google.gson.JsonObject();
+            var json = new JsonObject();
             json.addProperty("type", typeValue);
             json.addProperty("state", stateValue);
             assertEquals(json, CloudClient.modeContent(new ModeRequestDTO(type, state)));

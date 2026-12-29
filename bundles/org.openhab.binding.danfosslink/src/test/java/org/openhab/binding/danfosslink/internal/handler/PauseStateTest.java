@@ -15,8 +15,10 @@ package org.openhab.binding.danfosslink.internal.handler;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.openhab.binding.danfosslink.internal.DanfossLinkBindingConstants.*;
 
+import java.time.Duration;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -45,8 +47,7 @@ class PauseStateTest {
         var body = on.body(INACTIVE, NOW.plusSeconds(10), ControllerTime.UNADJUSTED);
         assertEquals(ModeType.PAUSE, body.type);
         assertEquals(ModeState.ACTIVE, body.state);
-        assertEquals(NOW.plusSeconds(3610),
-                java.util.Objects.requireNonNull(body.endTime).toInstant(java.time.ZoneOffset.UTC));
+        assertEquals(NOW.plusSeconds(3610), Objects.requireNonNull(body.endTime).toInstant(ZoneOffset.UTC));
         assertNull(body.startTime);
         assertEquals(body.endTime, on.body(new Mode(ModeState.ACTIVE, null, NOW.plusSeconds(60), null),
                 NOW.plusSeconds(10), ControllerTime.UNADJUSTED).endTime);
@@ -62,13 +63,11 @@ class PauseStateTest {
         for (long seconds : new long[] { 30, 300, 5400 }) {
             var end = NOW.plusSeconds(seconds);
             var request = PauseState.command(CHANNEL_PAUSE_UNTIL, new DateTimeType(end.plusNanos(123)), NOW);
-            assertEquals(end,
-                    java.util.Objects.requireNonNull(request.body(INACTIVE, NOW, ControllerTime.UNADJUSTED).endTime)
-                            .toInstant(java.time.ZoneOffset.UTC));
+            assertEquals(end, Objects.requireNonNull(request.body(INACTIVE, NOW, ControllerTime.UNADJUSTED).endTime)
+                    .toInstant(ZoneOffset.UTC));
             var local = new Mode(ModeState.ACTIVE, null, NOW.plusSeconds(3600), ZoneOffset.ofHours(2));
-            assertEquals(end,
-                    java.util.Objects.requireNonNull(request.body(local, NOW, ControllerTime.UNADJUSTED).endTime)
-                            .toInstant(java.time.ZoneOffset.ofHours(2)));
+            assertEquals(end, Objects.requireNonNull(request.body(local, NOW, ControllerTime.UNADJUSTED).endTime)
+                    .toInstant(ZoneOffset.ofHours(2)));
             assertThrows(IllegalArgumentException.class, () -> request.body(INACTIVE, end, ControllerTime.UNADJUSTED));
             assertThrows(IllegalArgumentException.class, () -> request.body(null, NOW, ControllerTime.UNADJUSTED));
         }
@@ -104,14 +103,12 @@ class PauseStateTest {
     @Test
     void oneHourAndCustomDeadlineAreRelativeToControllerClock() {
         for (long skew : new long[] { -1500, 1500 }) {
-            var time = new ControllerTime(java.time.Duration.ofSeconds(skew));
+            var time = new ControllerTime(Duration.ofSeconds(skew));
             var hour = PauseState.command(CHANNEL_PAUSE, OnOffType.ON, NOW).body(INACTIVE, NOW, time);
-            assertEquals(NOW.plusSeconds(3600 + skew),
-                    java.util.Objects.requireNonNull(hour.endTime).toInstant(java.time.ZoneOffset.UTC));
+            assertEquals(NOW.plusSeconds(3600 + skew), Objects.requireNonNull(hour.endTime).toInstant(ZoneOffset.UTC));
             var custom = PauseState.command(CHANNEL_PAUSE_UNTIL, new DateTimeType(NOW.plusSeconds(300)), NOW)
                     .body(INACTIVE, NOW.plusSeconds(10), time);
-            assertEquals(NOW.plusSeconds(300 + skew),
-                    java.util.Objects.requireNonNull(custom.endTime).toInstant(java.time.ZoneOffset.UTC));
+            assertEquals(NOW.plusSeconds(300 + skew), Objects.requireNonNull(custom.endTime).toInstant(ZoneOffset.UTC));
             assertNull(PauseState.command(CHANNEL_PAUSE, OnOffType.OFF, NOW).body(INACTIVE, NOW, time).endTime);
         }
     }

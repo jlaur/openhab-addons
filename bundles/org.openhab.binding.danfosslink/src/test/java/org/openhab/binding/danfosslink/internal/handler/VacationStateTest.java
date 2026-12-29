@@ -15,7 +15,9 @@ package org.openhab.binding.danfosslink.internal.handler;
 import static org.junit.jupiter.api.Assertions.*;
 import static org.openhab.binding.danfosslink.internal.DanfossLinkBindingConstants.*;
 
+import java.time.Duration;
 import java.time.Instant;
+import java.time.ZoneOffset;
 import java.util.Objects;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
@@ -61,12 +63,10 @@ class VacationStateTest {
         assertThrows(IllegalArgumentException.class, () -> state.command(CHANNEL_VACATION, OnOffType.ON, NOW));
         state.command(CHANNEL_VACATION_END, new DateTimeType(END), NOW);
         var request = Objects.requireNonNull(state.command(CHANNEL_VACATION, OnOffType.ON, NOW));
-        assertEquals(START,
-                java.util.Objects.requireNonNull(request.body(INACTIVE, NOW, ControllerTime.UNADJUSTED).startTime)
-                        .toInstant(java.time.ZoneOffset.UTC));
-        assertEquals(END,
-                java.util.Objects.requireNonNull(request.body(INACTIVE, NOW, ControllerTime.UNADJUSTED).endTime)
-                        .toInstant(java.time.ZoneOffset.UTC));
+        assertEquals(START, Objects.requireNonNull(request.body(INACTIVE, NOW, ControllerTime.UNADJUSTED).startTime)
+                .toInstant(ZoneOffset.UTC));
+        assertEquals(END, Objects.requireNonNull(request.body(INACTIVE, NOW, ControllerTime.UNADJUSTED).endTime)
+                .toInstant(ZoneOffset.UTC));
         assertThrows(IllegalArgumentException.class, () -> request.body(INACTIVE, START, ControllerTime.UNADJUSTED));
         assertThrows(IllegalArgumentException.class,
                 () -> request.body(new Mode(ModeState.ACTIVE, null, null, null), NOW, ControllerTime.UNADJUSTED));
@@ -113,14 +113,13 @@ class VacationStateTest {
         Instant laterEnd = END.plusSeconds(7200);
         var endEdit = Objects.requireNonNull(state.command(CHANNEL_VACATION_END, new DateTimeType(laterEnd), NOW));
         var startEdit = Objects.requireNonNull(state.command(CHANNEL_VACATION_START, new DateTimeType(END), NOW));
-        assertEquals(laterEnd,
-                java.util.Objects.requireNonNull(endEdit.body(planned, NOW, ControllerTime.UNADJUSTED).endTime)
-                        .toInstant(java.time.ZoneOffset.UTC));
+        assertEquals(laterEnd, Objects.requireNonNull(endEdit.body(planned, NOW, ControllerTime.UNADJUSTED).endTime)
+                .toInstant(ZoneOffset.UTC));
         assertThrows(IllegalArgumentException.class, () -> startEdit.body(planned, NOW, ControllerTime.UNADJUSTED));
         var confirmed = new Mode(ModeState.PLANNED, START, laterEnd, null);
         var body = startEdit.body(confirmed, NOW, ControllerTime.UNADJUSTED);
-        assertEquals(END, java.util.Objects.requireNonNull(body.startTime).toInstant(java.time.ZoneOffset.UTC));
-        assertEquals(laterEnd, java.util.Objects.requireNonNull(body.endTime).toInstant(java.time.ZoneOffset.UTC));
+        assertEquals(END, Objects.requireNonNull(body.startTime).toInstant(ZoneOffset.UTC));
+        assertEquals(laterEnd, Objects.requireNonNull(body.endTime).toInstant(ZoneOffset.UTC));
         assertThrows(IllegalArgumentException.class, () -> startEdit.body(INACTIVE, NOW, ControllerTime.UNADJUSTED));
         assertThrows(IllegalArgumentException.class,
                 () -> startEdit.body(new Mode(ModeState.ACTIVE, START, END, null), NOW, ControllerTime.UNADJUSTED));
@@ -131,15 +130,14 @@ class VacationStateTest {
     @Test
     void dtoContainsControllerLocalTimeWithWholeSecondPrecision() {
         var state = new VacationState();
-        var inactive = new Mode(ModeState.INACTIVE, null, null, java.time.ZoneOffset.ofHours(2));
+        var inactive = new Mode(ModeState.INACTIVE, null, null, ZoneOffset.ofHours(2));
         state.report(inactive);
         state.command(CHANNEL_VACATION_START, new DateTimeType(START.plusMillis(123)), NOW);
         state.command(CHANNEL_VACATION_END, new DateTimeType(END.plusMillis(456)), NOW);
         var body = Objects.requireNonNull(state.command(CHANNEL_VACATION, OnOffType.ON, NOW)).body(inactive, NOW,
                 ControllerTime.UNADJUSTED);
-        assertEquals(START,
-                java.util.Objects.requireNonNull(body.startTime).toInstant(java.time.ZoneOffset.ofHours(2)));
-        assertEquals(END, java.util.Objects.requireNonNull(body.endTime).toInstant(java.time.ZoneOffset.ofHours(2)));
+        assertEquals(START, Objects.requireNonNull(body.startTime).toInstant(ZoneOffset.ofHours(2)));
+        assertEquals(END, Objects.requireNonNull(body.endTime).toInstant(ZoneOffset.ofHours(2)));
         state.command(CHANNEL_VACATION_END, new DateTimeType(START.plusMillis(999)), NOW);
         assertThrows(IllegalArgumentException.class, () -> state.command(CHANNEL_VACATION, OnOffType.ON, NOW));
     }
@@ -147,17 +145,15 @@ class VacationStateTest {
     @Test
     void stagedDatesAndPlannedEditsUseOpenHabTimeWithConversionOnlyWhenWritten() {
         for (long skew : new long[] { -1500, 1500 }) {
-            var time = new ControllerTime(java.time.Duration.ofSeconds(skew));
+            var time = new ControllerTime(Duration.ofSeconds(skew));
             var state = new VacationState();
             state.report(INACTIVE);
             state.command(CHANNEL_VACATION_START, new DateTimeType(START), NOW);
             state.command(CHANNEL_VACATION_END, new DateTimeType(END), NOW);
             var body = Objects.requireNonNull(state.command(CHANNEL_VACATION, OnOffType.ON, NOW)).body(INACTIVE, NOW,
                     time);
-            assertEquals(START.plusSeconds(skew),
-                    java.util.Objects.requireNonNull(body.startTime).toInstant(java.time.ZoneOffset.UTC));
-            assertEquals(END.plusSeconds(skew),
-                    java.util.Objects.requireNonNull(body.endTime).toInstant(java.time.ZoneOffset.UTC));
+            assertEquals(START.plusSeconds(skew), Objects.requireNonNull(body.startTime).toInstant(ZoneOffset.UTC));
+            assertEquals(END.plusSeconds(skew), Objects.requireNonNull(body.endTime).toInstant(ZoneOffset.UTC));
             var reported = time
                     .toOpenHab(new Mode(ModeState.PLANNED, START.plusSeconds(skew), END.plusSeconds(skew), null));
             state.report(reported);
@@ -166,10 +162,8 @@ class VacationStateTest {
             var edit = Objects
                     .requireNonNull(state.command(CHANNEL_VACATION_END, new DateTimeType(END.plusSeconds(600)), NOW));
             body = edit.body(reported, NOW, time);
-            assertEquals(START.plusSeconds(skew),
-                    java.util.Objects.requireNonNull(body.startTime).toInstant(java.time.ZoneOffset.UTC));
-            assertEquals(END.plusSeconds(600 + skew),
-                    java.util.Objects.requireNonNull(body.endTime).toInstant(java.time.ZoneOffset.UTC));
+            assertEquals(START.plusSeconds(skew), Objects.requireNonNull(body.startTime).toInstant(ZoneOffset.UTC));
+            assertEquals(END.plusSeconds(600 + skew), Objects.requireNonNull(body.endTime).toInstant(ZoneOffset.UTC));
             assertNull(Objects.requireNonNull(state.command(CHANNEL_VACATION, OnOffType.OFF, NOW)).body(reported, NOW,
                     time).endTime);
         }

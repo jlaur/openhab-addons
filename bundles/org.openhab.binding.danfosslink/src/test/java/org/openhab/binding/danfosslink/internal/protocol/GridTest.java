@@ -17,6 +17,7 @@ import static org.mockito.Mockito.*;
 
 import java.io.EOFException;
 import java.io.IOException;
+import java.util.Map;
 
 import org.eclipse.jdt.annotation.NonNullByDefault;
 import org.junit.jupiter.api.Test;
@@ -43,7 +44,7 @@ class GridTest {
     void relayErrorsDistinguishTimeoutFromServerFailure() throws Exception {
         assertInstanceOf(ControllerConnectionTimeoutException.class, failure(0, 4, false));
         assertInstanceOf(CloudServerException.class, failure(0, 1, false));
-        for (var entry : java.util.Map
+        for (var entry : Map
                 .of(0, "NO_ERROR", 2, "SYNTAX_ERROR", 3, "INVALID_TOKEN", 5, "UNSUPPORTED_VERSION", 99, "UNKNOWN")
                 .entrySet()) {
             IOException failure = failure(0, entry.getKey(), false);
@@ -77,8 +78,8 @@ class GridTest {
         var control = mock(Transport.class);
         try (var transports = mockStatic(Transport.class); var operation = new Operation()) {
             transports.when(() -> Transport.connect(anyString(), eq(443), same(operation))).thenReturn(control);
-            for (var entry : java.util.Map.of(0L, "NO_ERROR", 1L, "INTERNAL_ERROR", 2L, "SYNTAX_ERROR", 3L, "DENIED",
-                    4L, "TEMPORARILY_DENIED", 5L, "PROTOCOL_ERROR", 6L, "TIMEOUT", 7L, "UNSUPPORTED_VERSION", 99L,
+            for (var entry : Map.of(0L, "NO_ERROR", 1L, "INTERNAL_ERROR", 2L, "SYNTAX_ERROR", 3L, "DENIED", 4L,
+                    "TEMPORARILY_DENIED", 5L, "PROTOCOL_ERROR", 6L, "TIMEOUT", 7L, "UNSUPPORTED_VERSION", 99L,
                     "UNKNOWN", 4294967297L, "UNKNOWN").entrySet()) {
                 when(control.receive()).thenReturn(
                         Wire.message(1).fixed32(1, 0xf09d8ca8).number(2, 1).number(3, 0).build(),
